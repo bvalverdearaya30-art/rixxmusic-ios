@@ -53,7 +53,7 @@ targets:
           VALIDATE_PRODUCT: NO
 
   PetalMusicTests:
-    type: unit-test
+    type: unitTest
     platform: iOS
     sources:
       - path: Tests

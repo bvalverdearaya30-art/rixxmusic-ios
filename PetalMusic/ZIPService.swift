@@ -45,7 +45,7 @@ enum ZIPService {
         }
         handle.write(central)
         var end = Data()
-        appendU16(0x06054b50, to: &end)
+        appendU32(0x06054b50, to: &end)
         appendU16(0, to: &end)
         appendU16(0, to: &end)
         appendU16(UInt16(entries.count), to: &end)

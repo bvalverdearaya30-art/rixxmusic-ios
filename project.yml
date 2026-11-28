@@ -51,3 +51,21 @@ targets:
           SWIFT_VERSION: "5.0"
           TARGETED_DEVICE_FAMILY: "1"
           VALIDATE_PRODUCT: NO
+
+  PetalMusicTests:
+    type: unit-test
+    platform: iOS
+    sources:
+      - path: Tests
+    dependencies:
+      - target: PetalMusic
+    settings:
+      configs:
+        Debug:
+          CODE_SIGNING_ALLOWED: NO
+          CODE_SIGNING_REQUIRED: NO
+          SWIFT_VERSION: "5.0"
+        Release:
+          CODE_SIGNING_ALLOWED: NO
+          CODE_SIGNING_REQUIRED: NO
+          SWIFT_VERSION: "5.0"

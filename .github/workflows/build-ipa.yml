@@ -18,6 +18,19 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate --spec project.yml
 
+      - name: Run unit tests on iOS Simulator
+        run: |
+          SIM=$(xcrun simctl list devices available | sed -n 's/^[[:space:]]*\(iPhone[^()]*\) (.*/\1/p' | head -n 1 | xargs)
+          echo "SIMULATOR=$SIM"
+          xcodebuild test \
+            -project PetalMusic.xcodeproj \
+            -scheme PetalMusicTests \
+            -configuration Debug \
+            -destination "platform=iOS Simulator,name=$SIM" \
+            -derivedDataPath build/TestDerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO
+
       - name: Build unsigned IPA
         run: chmod +x Scripts/build_unsigned_ipa.sh && ./Scripts/build_unsigned_ipa.sh
 

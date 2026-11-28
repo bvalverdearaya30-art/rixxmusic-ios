@@ -51,7 +51,7 @@ final class LibraryStore: ObservableObject {
         UserDefaults.standard.set(settings.language.rawValue, forKey: "petal.language")
     }
 
-    // MARK: - importación
+    // MARK: - importaciÃ³n
 
     func importURLs(_ urls: [URL]) -> ImportSummary {
         var summary = ImportSummary()
@@ -150,7 +150,7 @@ final class LibraryStore: ObservableObject {
             _ = ID3TagWriter.write(url: song.fileURL(musicDirectory), song: song)
         }
         save()
-        library.songs = library.songs
+        objectWillChange.send()
     }
 
     func delete(song: Song) {
@@ -159,7 +159,7 @@ final class LibraryStore: ObservableObject {
         for i in library.playlists.indices { library.playlists[i].songIDs.removeAll { $0 == song.id } }
         try? FileManager.default.removeItem(at: song.fileURL(musicDirectory))
         save()
-        library.songs = library.songs
+        objectWillChange.send()
     }
 
     func toggleFavorite(_ songID: String) {
@@ -169,7 +169,7 @@ final class LibraryStore: ObservableObject {
             library.favoriteIDs.append(songID)
         }
         save()
-        library.favoriteIDs = library.favoriteIDs
+        objectWillChange.send()
     }
 
     func isFavorite(_ songID: String) -> Bool { library.favoriteIDs.contains(songID) }
@@ -189,13 +189,13 @@ final class LibraryStore: ObservableObject {
         library.playlists[index].name = name
         if let artwork { library.playlists[index].artworkData = artwork }
         save()
-        library.playlists = library.playlists
+        objectWillChange.send()
     }
 
     func deletePlaylist(id: String) {
         library.playlists.removeAll { $0.id == id }
         save()
-        library.playlists = library.playlists
+        objectWillChange.send()
     }
 
     func add(songIDs: [String], toPlaylist id: String) {
@@ -204,21 +204,21 @@ final class LibraryStore: ObservableObject {
             library.playlists[index].songIDs.append(songID)
         }
         save()
-        library.playlists = library.playlists
+        objectWillChange.send()
     }
 
     func remove(songID: String, fromPlaylist id: String) {
         guard let index = library.playlists.firstIndex(where: { $0.id == id }) else { return }
         library.playlists[index].songIDs.removeAll { $0 == songID }
         save()
-        library.playlists = library.playlists
+        objectWillChange.send()
     }
 
     func moveSong(inPlaylist id: String, from: IndexSet, to: Int) {
         guard let index = library.playlists.firstIndex(where: { $0.id == id }) else { return }
         library.playlists[index].songIDs.move(fromOffsets: from, toOffset: to)
         save()
-        library.playlists = library.playlists
+        objectWillChange.send()
     }
 
     func songs(in playlist: Playlist) -> [Song] {

@@ -222,6 +222,7 @@ struct PlaylistSongPickerView: View {
 }
 
 struct CoverEditorView: View {
+    @Environment(\.presentationMode) private var presentation
     @Binding var data: Data?
     let title: String
     let onSave: () -> Void
@@ -243,7 +244,7 @@ struct CoverEditorView: View {
             .navigationTitle(title)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button(L("save"), action: onSave) }
-                ToolbarItem(placement: .cancellationAction) { Button(L("cancel")) { onSave() } }
+                ToolbarItem(placement: .cancellationAction) { Button(L("cancel")) { presentation.wrappedValue.dismiss() } }
             }
             .sheet(isPresented: $showingPhotos) { PhotoPicker(imageData: $data) }
             .fileImporter(isPresented: $showingFiles, allowedContentTypes: [.image], allowsMultipleSelection: false) { result in

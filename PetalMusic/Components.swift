@@ -133,7 +133,7 @@ struct PhotoPicker: UIViewControllerRepresentable {
             if let provider = results.first?.itemProvider, provider.canLoadObject(ofClass: UIImage.self) {
                 provider.loadObject(ofClass: UIImage.self) { object, _ in
                     if let image = object as? UIImage {
-                        let target = parent
+                        let target = self.parent
                         DispatchQueue.main.async { target.imageData = image.jpegData(compressionQuality: 0.9) }
                     }
                 }

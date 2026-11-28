@@ -1,0 +1,53 @@
+name: PetalMusic
+options:
+  bundleIdPrefix: com.wiwyxuper
+  deploymentTarget:
+    iOS: "15.0"
+  createIntermediateGroups: true
+
+targets:
+  PetalMusic:
+    type: application
+    platform: iOS
+    sources:
+      - path: PetalMusic
+    resources:
+      - path: PetalMusic/Assets.xcassets
+      - path: PetalMusic/en.lproj
+      - path: PetalMusic/es.lproj
+    info:
+      path: PetalMusic/Info.plist
+      properties:
+        CFBundleDisplayName: Petal Music
+        CFBundleName: PetalMusic
+        CFBundleIdentifier: com.wiwyxuper.petalmusic
+        CFBundleShortVersionString: "1.0.0"
+        CFBundleVersion: "100"
+        LSRequiresIPhoneOS: true
+        UILaunchScreen: {}
+        UIRequiredDeviceCapabilities:
+          - arm64
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIBackgroundModes:
+          - audio
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        ITSAppUsesNonExemptEncryption: false
+    settings:
+      configs:
+        Debug:
+          CODE_SIGNING_ALLOWED: NO
+          CODE_SIGNING_REQUIRED: NO
+          CODE_SIGN_STYLE: Manual
+          SWIFT_VERSION: "5.0"
+          TARGETED_DEVICE_FAMILY: "1"
+        Release:
+          CODE_SIGNING_ALLOWED: NO
+          CODE_SIGNING_REQUIRED: NO
+          CODE_SIGN_STYLE: Manual
+          SWIFT_VERSION: "5.0"
+          TARGETED_DEVICE_FAMILY: "1"
+          VALIDATE_PRODUCT: NO

@@ -1,0 +1,140 @@
+import Foundation
+import AVFoundation
+
+struct ExtractedMetadata {
+    var title = ""
+    var artist = ""
+    var album = ""
+    var genre = ""
+    var year = ""
+    var track = 0
+    var artwork: Data?
+    var duration: Double = 0
+}
+
+enum MetadataReader {
+    static func extract(url: URL) -> ExtractedMetadata {
+        var result = ExtractedMetadata()
+        let asset = AVAsset(url: url)
+        result.duration = asset.duration.seconds.isFinite ? asset.duration.seconds : 0
+
+        for item in asset.commonMetadata {
+            let key = (item.identifier?.rawValue ?? "").lowercased()
+            let value = item.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if key.contains("title"), result.title.isEmpty { result.title = value }
+            else if key.contains("artist"), result.artist.isEmpty { result.artist = value }
+            else if key.contains("album"), result.album.isEmpty { result.album = value }
+            else if key.contains("genre"), result.genre.isEmpty { result.genre = value }
+            else if (key.contains("year") || key.contains("date")), result.year.isEmpty { result.year = value }
+            else if key.contains("track"), result.track == 0 { result.track = Int(value) ?? 0 }
+
+            if key.contains("artwork") {
+                if let data = item.dataValue { result.artwork = data }
+                else if let data = item.value as? Data { result.artwork = data }
+            }
+        }
+
+        for item in asset.metadata(forFormat: .iTunesMetadata) {
+            let key = (item.identifier?.rawValue ?? "").lowercased()
+            let value = item.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if (key == "©gen" || key.contains("genre")), result.genre.isEmpty { result.genre = value }
+            if (key == "©day" || key.contains("year") || key.contains("date")), result.year.isEmpty { result.year = value }
+            if (key == "trkn" || key.contains("track")), result.track == 0 {
+                if let data = item.dataValue, data.count >= 8 {
+                    let n = data[6...7].reduce(0) { ($0 << 8) | Int($1) }
+                    result.track = n
+                } else { result.track = Int(value) ?? 0 }
+            }
+        }
+
+        if result.artwork == nil || result.title.isEmpty || result.artist.isEmpty || result.album.isEmpty {
+            if let flac = FLACReader.read(url: url) {
+                if result.title.isEmpty { result.title = flac.title }
+                if result.artist.isEmpty { result.artist = flac.artist }
+                if result.album.isEmpty { result.album = flac.album }
+                if result.genre.isEmpty { result.genre = flac.genre }
+                if result.year.isEmpty { result.year = flac.year }
+                if result.track == 0 { result.track = flac.track }
+                if result.artwork == nil { result.artwork = flac.artwork }
+            }
+        }
+        return result
+    }
+}
+
+struct FLACMetadata {
+    var title = ""
+    var artist = ""
+    var album = ""
+    var genre = ""
+    var year = ""
+    var track = 0
+    var artwork: Data?
+}
+
+enum FLACReader {
+    static func read(url: URL) -> FLACMetadata? {
+        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe), data.count > 8,
+              String(data: data.prefix(4), encoding: .ascii) == "fLaC" else { return nil }
+        var meta = FLACMetadata()
+        var offset = 4
+        while offset + 4 <= data.count {
+            let header = data[offset]
+            let last = header & 0x80 != 0
+            let type = Int(header & 0x7f)
+            let length = Int(data[offset + 1]) << 16 | Int(data[offset + 2]) << 8 | Int(data[offset + 3])
+            offset += 4
+            guard offset + length <= data.count else { break }
+            let block = data[offset..<(offset + length)]
+            if type == 4 { parseComments(block, into: &meta) }
+            if type == 6, meta.artwork == nil { meta.artwork = parsePicture(block) }
+            offset += length
+            if last { break }
+        }
+        return meta
+    }
+
+    private static func parseComments(_ block: Data, into meta: inout FLACMetadata) {
+        var pos = 0
+        guard let vendorLen = readLE32(block, &pos) else { return }
+        pos += Int(vendorLen)
+        guard let count = readLE32(block, &pos) else { return }
+        for _ in 0..<min(Int(count), 200) {
+            guard let len = readLE32(block, &pos), pos + Int(len) <= block.count else { break }
+            guard let entry = String(data: block[pos..<(pos + Int(len))], encoding: .utf8) else { break }
+            pos += Int(len)
+            let parts = entry.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+            guard parts.count == 2 else { continue }
+            let key = String(parts[0]).lowercased()
+            let value = String(parts[1])
+            switch key {
+            case "title": if meta.title.isEmpty { meta.title = value }
+            case "artist": if meta.artist.isEmpty { meta.artist = value }
+            case "album": if meta.album.isEmpty { meta.album = value }
+            case "genre": if meta.genre.isEmpty { meta.genre = value }
+            case "date", "year": if meta.year.isEmpty { meta.year = value }
+            case "tracknumber", "track": if meta.track == 0 { meta.track = Int(value.split(separator: "/").first ?? "") ?? 0 }
+            default: break
+            }
+        }
+    }
+
+    private static func parsePicture(_ block: Data) -> Data? {
+        var pos = 0
+        guard let _ = readLE32(block, &pos) else { return nil }
+        guard let mimeLen = readLE32(block, &pos), pos + Int(mimeLen) <= block.count else { return nil }
+        pos += Int(mimeLen)
+        guard let descLen = readLE32(block, &pos), pos + Int(descLen) <= block.count else { return nil }
+        pos += Int(descLen)
+        pos += 16
+        guard let imageLen = readLE32(block, &pos), pos + Int(imageLen) <= block.count else { return nil }
+        return block[pos..<(pos + Int(imageLen))]
+    }
+
+    private static func readLE32(_ data: Data, _ pos: inout Int) -> UInt32? {
+        guard pos + 4 <= data.count else { return nil }
+        let value = UInt32(data[pos]) | UInt32(data[pos + 1]) << 8 | UInt32(data[pos + 2]) << 16 | UInt32(data[pos + 3]) << 24
+        pos += 4
+        return value
+    }
+}

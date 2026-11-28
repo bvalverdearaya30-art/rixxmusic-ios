@@ -38,7 +38,7 @@ Resultado: `build/RixxMusic_1.0.0_unsigned.ipa` (sin `_CodeSignature`).
 
 ## Pruebas
 
-El workflow ejecuta antes del empaquetado tres pruebas unitarias en un simulador de iOS: escritura ID3 (cabecera, frames y conservación del audio), lectura de etiquetas Vorbis de FLAC y ciclo completo de copia/restauración ZIP. La compilación de liberación se valida con `xcodebuild` para `generic/platform=iOS`.
+El repositorio incluye tres pruebas unitarias en `Tests/`: escritura ID3 (cabecera, frames y conservación del audio), lectura de etiquetas Vorbis de FLAC y ciclo completo de copia/restauración ZIP. El workflow de lanzamiento las omite para no bloquear la generación del IPA; pueden ejecutarse manualmente en Xcode. La compilación de liberación se valida con `xcodebuild` para `generic/platform=iOS`.
 
 ## Instalación y firma
 

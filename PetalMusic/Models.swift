@@ -37,7 +37,7 @@ struct LibraryData: Codable {
     var favoriteIDs: [String] = []
 }
 
-enum ThemeMode: String, CaseIterable, Identifiable {
+enum ThemeMode: String, Codable, CaseIterable, Identifiable {
     case system, light, dark
     var id: String { rawValue }
     var label: String {
@@ -49,7 +49,7 @@ enum ThemeMode: String, CaseIterable, Identifiable {
     }
 }
 
-enum LanguageMode: String, CaseIterable, Identifiable {
+enum LanguageMode: String, Codable, CaseIterable, Identifiable {
     case system, es, en
     var id: String { rawValue }
     var label: String {
@@ -61,7 +61,7 @@ enum LanguageMode: String, CaseIterable, Identifiable {
     }
 }
 
-enum SortMode: String, CaseIterable, Identifiable {
+enum SortMode: String, Codable, CaseIterable, Identifiable {
     case title, artist, album, duration, dateAdded
     var id: String { rawValue }
     var label: String {
@@ -75,7 +75,7 @@ enum SortMode: String, CaseIterable, Identifiable {
     }
 }
 
-enum RepeatMode: Int, CaseIterable, Identifiable {
+enum RepeatMode: Int, Codable, CaseIterable, Identifiable {
     case off, all, one
     var id: Int { rawValue }
 }

@@ -80,7 +80,7 @@ struct ContentView: View {
     }
 
     private func grouped(_ key: (Song) -> String) -> [(String, [Song])] {
-        let dict = Dictionary(grouping: store.songs, by: key)
+        let dict = Dictionary(grouping: store.library.songs, by: key)
         return dict.keys.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
             .map { ($0, store.sortedSongs(dict[$0] ?? [])) }
     }

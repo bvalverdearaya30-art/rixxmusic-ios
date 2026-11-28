@@ -37,7 +37,7 @@ final class AudioEngine: NSObject, ObservableObject {
         guard !configured else { return }
         configured = true
         let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playback, mode: .default, options: [.allowBluetooth, .allowBluetoothA2DP])
+        try? session.setCategory(.playback, mode: .default, options: [.allowBluetoothHFP, .allowBluetoothA2DP])
         try? session.setActive(true)
         deckA.volume = volume
         deckB.volume = volume
@@ -232,7 +232,7 @@ final class AudioEngine: NSObject, ObservableObject {
     }
 
     private func scheduleCrossfadeEnd(incoming: AVPlayer, outgoing: AVPlayer, after fade: Double) {
-        let observer = incoming.addBoundaryTimeObserver(forTimes: [cm(max(0.1, fade - 0.05))], queue: .main) { [weak self] in
+        let observer = incoming.addBoundaryTimeObserver(forTimes: [NSValue(time: cm(max(0.1, fade - 0.05)))], queue: .main) { [weak self] in
             outgoing.pause()
             self?.removeBoundary()
         }
@@ -276,7 +276,7 @@ final class AudioEngine: NSObject, ObservableObject {
     private func observeNaturalEnd(on player: AVPlayer, song: Song) {
         guard settings.crossfadeEnabled, settings.crossfadeSeconds > 0, song.duration > settings.crossfadeSeconds + 1 else { return }
         let point = cm(song.duration - min(settings.crossfadeSeconds, 12))
-        let observer = player.addBoundaryTimeObserver(forTimes: [point], queue: .main) { [weak self] in
+        let observer = player.addBoundaryTimeObserver(forTimes: [NSValue(time: point)], queue: .main) { [weak self] in
             guard let self = self, self.currentSong?.id == song.id else { return }
             self.next(auto: true)
         }

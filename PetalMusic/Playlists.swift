@@ -66,7 +66,7 @@ struct PlaylistDetailView: View {
                                 Text(playlist.name).font(.title3.weight(.bold))
                                 Text("\(songs.count) \(L("songs"))").font(.caption).foregroundColor(.secondary)
                                 HStack(spacing: 14) {
-                                    Button { player.play(song: songs[0], context: songs, name: playlist.name) } label: {
+                                    Button { if let first = songs.first { player.play(song: first, context: songs, name: playlist.name) } } label: {
                                         Label(L("play"), systemImage: "play.fill").font(.caption)
                                     }
                                     .disabled(songs.isEmpty)

@@ -33,7 +33,7 @@ struct FullPlayerView: View {
                 }
                 .foregroundColor(.white)
                 .padding(.horizontal, 20)
-                .padding(.top, 12)
+                .padding(.top, safeInsets.top + 6)
 
                 Spacer(minLength: 2)
                 if let song {
@@ -111,7 +111,7 @@ struct FullPlayerView: View {
                         }
                     }
                     .padding(.horizontal, 26)
-                    .padding(.bottom, 22)
+                    .padding(.bottom, safeInsets.bottom + 14)
                 } else {
                     Text(L("no_songs")).foregroundColor(.white)
                 }
@@ -124,6 +124,13 @@ struct FullPlayerView: View {
             if let song { PlaylistPickerView(songIDs: [song.id]) }
         }
         .sheet(item: $editingSong) { song in MetadataEditorView(song: song) }
+    }
+
+    private var safeInsets: UIEdgeInsets {
+        UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap { $0.windows }
+            .first?.safeAreaInsets ?? .zero
     }
 
     private var backgroundArtwork: some View {

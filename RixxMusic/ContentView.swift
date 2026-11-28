@@ -44,7 +44,7 @@ struct ContentView: View {
                 }
             }
             .listStyle(.insetGrouped)
-            .navigationTitle("Petal Music")
+            .navigationTitle("RixxMusic")
             .toolbar {
                 Button { showingImporter = true } label: { Image(systemName: "plus.circle.fill").font(.title3) }
             }
@@ -65,6 +65,15 @@ struct ContentView: View {
         }
         .overlay(alignment: .bottom) { MiniPlayer() }
         .sheet(isPresented: $player.showFullPlayer) { FullPlayerView() }
+        .preferredColorScheme(colorScheme)
+    }
+
+    private var colorScheme: ColorScheme? {
+        switch store.settings.theme {
+        case .light: return .light
+        case .dark: return .dark
+        case .system: return nil
+        }
     }
 
     private var artistGroups: [(String, [Song])] {

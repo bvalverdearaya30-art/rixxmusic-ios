@@ -1,7 +1,7 @@
-# Petal Music 1.0.0
+# RixxMusic 1.0.0
 
 Reproductor de música iOS nativo, escrito desde cero en Swift + SwiftUI + AVFoundation.
-Bundle ID: `com.wiwyxuper.petalmusic`. Sin suscripciones, compras, publicidad ni dependencias de terceros.
+Bundle ID: `com.wiwyxuper.rixxmusic`. Sin suscripciones, compras, publicidad ni dependencias de terceros.
 
 ## Funciones implementadas
 
@@ -25,7 +25,7 @@ Bundle ID: `com.wiwyxuper.petalmusic`. Sin suscripciones, compras, publicidad ni
 
 ## Compilación
 
-El IPA sin firmar se genera en GitHub Actions (`Build Petal Music unsigned IPA`, `macos-latest`) porque el entorno local de desarrollo es Windows y no dispone de Xcode.
+El IPA sin firmar se genera en GitHub Actions (`Build RixxMusic unsigned IPA`, `macos-latest`) porque el entorno local de desarrollo es Windows y no dispone de Xcode.
 
 ```bash
 brew install xcodegen
@@ -34,7 +34,7 @@ chmod +x Scripts/build_unsigned_ipa.sh
 ./Scripts/build_unsigned_ipa.sh
 ```
 
-Resultado: `build/PetalMusic_1.0.0_unsigned.ipa` (sin `_CodeSignature`).
+Resultado: `build/RixxMusic_1.0.0_unsigned.ipa` (sin `_CodeSignature`).
 
 ## Pruebas
 
@@ -59,4 +59,4 @@ No se han usado APIs privadas ni parches de terceros.
 
 ## Código fuente
 
-`https://github.com/bvalverdearaya30-art/petalmusic-ios`
+`https://github.com/bvalverdearaya30-art/rixxmusic-ios`

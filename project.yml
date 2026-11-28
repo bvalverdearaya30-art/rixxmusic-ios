@@ -1,4 +1,4 @@
-name: PetalMusic
+name: RixxMusic
 options:
   bundleIdPrefix: com.wiwyxuper
   deploymentTarget:
@@ -6,21 +6,21 @@ options:
   createIntermediateGroups: true
 
 targets:
-  PetalMusic:
+  RixxMusic:
     type: application
     platform: iOS
     sources:
-      - path: PetalMusic
+      - path: RixxMusic
     resources:
-      - path: PetalMusic/Assets.xcassets
-      - path: PetalMusic/en.lproj
-      - path: PetalMusic/es.lproj
+      - path: RixxMusic/Assets.xcassets
+      - path: RixxMusic/en.lproj
+      - path: RixxMusic/es.lproj
     info:
-      path: PetalMusic/Info.plist
+      path: RixxMusic/Info.plist
       properties:
-        CFBundleDisplayName: Petal Music
-        CFBundleName: PetalMusic
-        CFBundleIdentifier: com.wiwyxuper.petalmusic
+        CFBundleDisplayName: RixxMusic
+        CFBundleName: RixxMusic
+        CFBundleIdentifier: com.wiwyxuper.rixxmusic
         CFBundleShortVersionString: "1.0.0"
         CFBundleVersion: "100"
         LSRequiresIPhoneOS: true
@@ -52,13 +52,13 @@ targets:
           TARGETED_DEVICE_FAMILY: "1"
           VALIDATE_PRODUCT: NO
 
-  PetalMusicTests:
-    type: unitTest
+  RixxMusicTests:
+    type: bundle.unit-test
     platform: iOS
     sources:
       - path: Tests
     dependencies:
-      - target: PetalMusic
+      - target: RixxMusic
     settings:
       configs:
         Debug:

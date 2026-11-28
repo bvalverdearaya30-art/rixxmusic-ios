@@ -11,7 +11,7 @@ enum ZIPService {
         try? FileManager.default.createDirectory(at: backupsDirectory, withIntermediateDirectories: true)
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyyMMdd-HHmmss"
-        let url = backupsDirectory.appendingPathComponent("PetalMusic-\(formatter.string(from: Date())).zip")
+        let url = backupsDirectory.appendingPathComponent("RixxMusic-\(formatter.string(from: Date())).zip")
         guard FileManager.default.createFile(atPath: url.path, contents: nil),
               let handle = FileHandle(forWritingAtPath: url.path) else { return nil }
         defer { try? handle.close() }

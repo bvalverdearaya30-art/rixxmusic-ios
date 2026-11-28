@@ -1,4 +1,4 @@
-name: Build Petal Music unsigned IPA
+name: Build RixxMusic unsigned IPA
 
 on:
   workflow_dispatch:
@@ -23,8 +23,8 @@ jobs:
           SIM=$(xcrun simctl list devices available | sed -n 's/^[[:space:]]*\(iPhone[^()]*\) (.*/\1/p' | head -n 1 | xargs)
           echo "SIMULATOR=$SIM"
           xcodebuild test \
-            -project PetalMusic.xcodeproj \
-            -scheme PetalMusicTests \
+            -project RixxMusic.xcodeproj \
+            -scheme RixxMusicTests \
             -configuration Debug \
             -destination "platform=iOS Simulator,name=$SIM" \
             -derivedDataPath build/TestDerivedData \
@@ -37,6 +37,6 @@ jobs:
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: PetalMusic_1.0.0_unsigned_ipa
-          path: build/PetalMusic_1.0.0_unsigned.ipa
+          name: RixxMusic_1.0.0_unsigned_ipa
+          path: build/RixxMusic_1.0.0_unsigned.ipa
           if-no-files-found: error

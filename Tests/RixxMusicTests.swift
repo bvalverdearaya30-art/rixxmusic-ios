@@ -1,8 +1,8 @@
 import XCTest
 import Foundation
-@testable import PetalMusic
+@testable import RixxMusic
 
-final class PetalMusicTests: XCTestCase {
+final class RixxMusicTests: XCTestCase {
     private func makeSong(fileName: String = "sample.mp3") -> Song {
         Song(id: "test-1", title: "Prueba", artist: "Artista", album: "Álbum",
              genre: "Pop", year: "2024", track: 3,

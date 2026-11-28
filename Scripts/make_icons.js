@@ -60,7 +60,7 @@ const icon = png(1024, 1024, (x, y, w, h) => {
   return [r, g, b, 255];
 });
 
-const dir = 'F:/Proyectos/PetalMusic_iOS_1.0/PetalMusic/Assets.xcassets/AppIcon.appiconset';
+const dir = 'F:/Proyectos/RixxMusic_iOS_1.0/RixxMusic/Assets.xcassets/AppIcon.appiconset';
 fs.mkdirSync(dir, { recursive: true });
 fs.writeFileSync(dir + '/AppIcon.png', icon);
 fs.writeFileSync(dir + '/Contents.json', JSON.stringify({
@@ -68,14 +68,14 @@ fs.writeFileSync(dir + '/Contents.json', JSON.stringify({
   info: { author: 'xcode', version: 1 }
 }, null, 2));
 
-const colorDir = 'F:/Proyectos/PetalMusic_iOS_1.0/PetalMusic/Assets.xcassets/AccentColor.colorset';
+const colorDir = 'F:/Proyectos/RixxMusic_iOS_1.0/RixxMusic/Assets.xcassets/AccentColor.colorset';
 fs.mkdirSync(colorDir, { recursive: true });
 fs.writeFileSync(colorDir + '/Contents.json', JSON.stringify({
   colors: [{ color: { 'color-space': 'srgb', components: { alpha: '1.000', blue: '0.580', green: '0.350', red: '0.950' } }, idiom: 'universal' }],
   info: { author: 'xcode', version: 1 }
 }, null, 2));
 
-fs.writeFileSync('F:/Proyectos/PetalMusic_iOS_1.0/PetalMusic/Assets.xcassets/Contents.json', JSON.stringify({
+fs.writeFileSync('F:/Proyectos/RixxMusic_iOS_1.0/RixxMusic/Assets.xcassets/Contents.json', JSON.stringify({
   info: { author: 'xcode', version: 1 }
 }, null, 2));
 console.log('ICONS_OK');

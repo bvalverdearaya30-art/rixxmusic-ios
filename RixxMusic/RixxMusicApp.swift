@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct PetalMusicApp: App {
+struct RixxMusicApp: App {
     @StateObject private var store = LibraryStore.shared
     @StateObject private var player = AudioEngine.shared
     @Environment(\.scenePhase) private var scenePhase

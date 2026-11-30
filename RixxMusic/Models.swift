@@ -88,7 +88,6 @@ struct AlbumGroup: Identifiable {
 enum AlbumOrganizer {
     private struct Key: Hashable {
         let album: String
-        let artist: String
     }
 
     static func groups(from songs: [Song]) -> [AlbumGroup] {
@@ -97,10 +96,10 @@ enum AlbumOrganizer {
             let key = entry.key
             let groupSongs = entry.value
             let orderedSongs = sortedSongs(groupSongs)
-            let representative = groupSongs[0]
+            let representative = orderedSongs[0]
             let artist = albumArtist(for: representative)
             return AlbumGroup(
-                id: "\(key.artist.count):\(key.artist)\(key.album)",
+                id: key.album,
                 title: representative.displayAlbum,
                 artist: artist,
                 songs: orderedSongs
@@ -132,10 +131,7 @@ enum AlbumOrganizer {
     }
 
     private static func key(for song: Song) -> Key {
-        Key(
-            album: normalized(song.displayAlbum),
-            artist: normalized(albumArtist(for: song))
-        )
+        Key(album: normalized(song.displayAlbum))
     }
 
     private static func albumArtist(for song: Song) -> String {

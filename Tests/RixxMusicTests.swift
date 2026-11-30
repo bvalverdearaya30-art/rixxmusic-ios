@@ -101,9 +101,9 @@ final class RixxMusicTests: XCTestCase {
         XCTAssertEqual(SongSorter.sorted(songs, by: .manual, direction: .descending).map(\.id), ["a", "b", "c"])
     }
 
-    func testAlbumGroupingSeparatesArtistsAndSortsByDiscAndTrack() throws {
-        func albumSong(_ id: String, artist: String, track: Int, disc: String = "1") -> Song {
-            Song(id: id, title: id, artist: artist, album: "Live", genre: "Rock", year: "2024",
+    func testAlbumGroupingMergesTracksByAlbumAcrossArtistsAndSortsByDiscAndTrack() throws {
+        func albumSong(_ id: String, artist: String, track: Int, disc: String = "1", album: String = "Live") -> Song {
+            Song(id: id, title: id, artist: artist, album: album, genre: "Rock", year: "2024",
                  track: track, artworkData: nil, fileName: "\(id).mp3", folder: "", duration: 10,
                  dateAdded: 0, originalName: "\(id).mp3", fileHash: id, extraMetadata: ["disc": disc])
         }
@@ -111,14 +111,15 @@ final class RixxMusicTests: XCTestCase {
             albumSong("b", artist: "Artista A", track: 1, disc: "2/2"),
             albumSong("c", artist: "Artista B", track: 1),
             albumSong("a", artist: "Artista A", track: 2),
-            albumSong("d", artist: "Artista A", track: 1)
+            albumSong("d", artist: "Artista A", track: 1),
+            albumSong("e", artist: "Artista C", track: 1, album: "Studio")
         ]
 
         let albums = AlbumOrganizer.groups(from: songs)
         XCTAssertEqual(albums.count, 2)
-        let artistA = try XCTUnwrap(albums.first { $0.artist == "Artista A" })
-        XCTAssertEqual(artistA.songs.map(\.id), ["d", "a", "b"])
-        XCTAssertEqual(albums.first { $0.artist == "Artista B" }?.songs.map(\.id), ["c"])
+        let live = try XCTUnwrap(albums.first { $0.title == "Live" })
+        XCTAssertEqual(live.songs.map(\.id), ["c", "d", "a", "b"])
+        XCTAssertEqual(albums.first { $0.title == "Studio" }?.songs.map(\.id), ["e"])
     }
 
     func testAlbumShufflePreservesEverySongAndSelectedStartingTrack() {

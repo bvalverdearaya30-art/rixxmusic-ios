@@ -38,9 +38,10 @@ struct FullPlayerView: View {
                             HStack(spacing: 12) {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(song.displayTitle).font(.system(size: 17, weight: .semibold)).lineLimit(2)
-                                    Text(song.displayArtist).font(.system(size: 19)).foregroundColor(.white.opacity(0.75)).lineLimit(2)
+                                    MarqueeArtistName(text: song.displayArtist, artistCount: artistCount(in: song.displayArtist))
+                                        .id(song.id)
                                 }
-                                Spacer(minLength: 0)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                                 Button { store.toggleFavorite(song.id) } label: {
                                     Image(systemName: store.isFavorite(song.id) ? "star.fill" : "star")
                                         .font(.system(size: 18, weight: .semibold))
@@ -152,6 +153,62 @@ struct FullPlayerView: View {
     }
 }
 
+private struct MarqueeArtistName: View {
+    let text: String
+    let artistCount: Int
+
+    @State private var isAnimating = false
+    private let gap: CGFloat = 36
+    private let speed: CGFloat = 22
+
+    private var textWidth: CGFloat {
+        (text as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: 19)]).width
+    }
+
+    private var travelDistance: CGFloat { textWidth + gap }
+
+    var body: some View {
+        GeometryReader { geometry in
+            let shouldScroll = artistCount >= 3 && textWidth > geometry.size.width
+            HStack(spacing: gap) {
+                artistLabel
+                if shouldScroll {
+                    artistLabel
+                }
+            }
+            .fixedSize(horizontal: true, vertical: false)
+            .offset(x: shouldScroll && isAnimating ? -travelDistance : 0)
+            .frame(width: geometry.size.width, height: geometry.size.height, alignment: .leading)
+            .clipped()
+            .animation(
+                .linear(duration: Double(travelDistance / speed)).repeatForever(autoreverses: false),
+                value: isAnimating
+            )
+            .onAppear { isAnimating = shouldScroll }
+        }
+        .frame(height: 24)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(text))
+    }
+
+    private var artistLabel: some View {
+        Text(text)
+            .font(.system(size: 19))
+            .foregroundColor(.white.opacity(0.75))
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
+            .accessibilityHidden(true)
+    }
+}
+
+private func artistCount(in value: String) -> Int {
+    var separated = value
+    for separator in [",", ";", " & ", " and ", " feat. ", " feat ", " ft. ", " ft ", " featuring "] {
+        separated = separated.replacingOccurrences(of: separator, with: ",", options: .caseInsensitive)
+    }
+    return separated.split(separator: ",").count
+}
+
 private struct PlaybackProgressView: View {
     @ObservedObject var clock: PlaybackClock
     let player: AudioEngine
@@ -173,12 +230,12 @@ private struct PlaybackVolumeView: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: "speaker.fill")
-                .offset(y: -2)
+                .offset(y: -4)
             SystemVolumeSlider()
                 .frame(height: 28)
                 .accessibilityLabel(Text(L("device_volume")))
             Image(systemName: "speaker.wave.3.fill")
-                .offset(y: -2)
+                .offset(y: -4)
         }.foregroundColor(.white.opacity(0.75))
     }
 }

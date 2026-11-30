@@ -73,15 +73,7 @@ struct ContentView: View {
         }
     }
 
-    private var albumGroups: [(String, [Song])] {
-        grouped { $0.displayAlbum }
-    }
-
-    private func grouped(_ key: (Song) -> String) -> [(String, [Song])] {
-        let dict = Dictionary(grouping: store.library.songs, by: key)
-        return dict.keys.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
-            .map { ($0, store.sortedSongs(dict[$0] ?? [])) }
-    }
+    private var albumGroups: [(String, [Song])] { store.index.albumGroups }
 }
 
 struct RootScreen<Content: View>: View {
@@ -189,8 +181,9 @@ struct LibraryHomeView: View {
                           allowsMultipleSelection: true) { result in
                 switch result {
                 case .success(let urls):
-                    let summary = store.importURLs(urls)
-                    importMessage = "\(L("imported")): \(summary.imported) · \(L("duplicates")): \(summary.duplicates)"
+                    store.importURLs(urls) { summary in
+                        importMessage = "\(L("imported")): \(summary.imported) · \(L("duplicates")): \(summary.duplicates)"
+                    }
                 case .failure(let error):
                     importMessage = error.localizedDescription
                 }
@@ -204,32 +197,13 @@ struct LibraryHomeView: View {
     }
 
     private var recentSongs: [Song] {
-        Array(store.library.songs.sorted { $0.dateAdded > $1.dateAdded }.prefix(30))
+        Array(store.library.songs.lazy.sorted { $0.dateAdded > $1.dateAdded }.prefix(30))
     }
 
-    private var artistGroups: [(String, [Song])] {
-        grouped { $0.displayArtist }
-    }
-
-    private var albumGroups: [(String, [Song])] {
-        grouped { $0.displayAlbum }
-    }
-
-    private var albumArtistGroups: [(String, [Song])] {
-        grouped { (song: Song) in
-            song.extraMetadata?["albumArtist"] ?? song.displayArtist
-        }
-    }
-
-    private var folderGroups: [(String, [Song])] {
-        grouped { $0.folder.isEmpty ? L("import") : $0.folder }
-    }
-
-    private func grouped(_ key: (Song) -> String) -> [(String, [Song])] {
-        let dict = Dictionary(grouping: store.library.songs, by: key)
-        return dict.keys.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
-            .map { ($0, store.sortedSongs(dict[$0] ?? [])) }
-    }
+    private var artistGroups: [(String, [Song])] { store.index.artistGroups }
+    private var albumGroups: [(String, [Song])] { store.index.albumGroups }
+    private var albumArtistGroups: [(String, [Song])] { store.index.albumArtistGroups }
+    private var folderGroups: [(String, [Song])] { store.index.folderGroups }
 }
 
 struct LibrarySectionRow: View {
@@ -396,12 +370,9 @@ struct SearchView: View {
     @State private var query = ""
 
     private var matchedSongs: [Song] {
-        let q = query.lowercased()
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !q.isEmpty else { return [] }
-        return store.sortedSongs(store.library.songs.filter {
-            $0.displayTitle.lowercased().contains(q) || $0.displayArtist.lowercased().contains(q) ||
-            $0.displayAlbum.lowercased().contains(q) || $0.genre.lowercased().contains(q)
-        })
+        return store.sortedSongs(store.library.songs.filter { $0.searchableBlob.contains(q) })
     }
 
     private var matchedArtists: [String] {

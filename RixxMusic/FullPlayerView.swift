@@ -26,7 +26,7 @@ struct FullPlayerView: View {
                                     .frame(width: 70, height: 25)
                             }.accessibilityLabel(Text("Cerrar reproductor"))
                             let side = max(100, min(geo.size.width * 0.80, geo.size.height * 0.43))
-                            ArtworkView(song.artworkData, cornerRadius: 16)
+                            ArtworkView(song.artworkKey, cornerRadius: 16)
                                 .frame(width: side, height: side)
                                 .shadow(color: .black.opacity(0.28), radius: 20, y: 10)
                                 .padding(.top, 8)
@@ -113,7 +113,7 @@ struct FullPlayerView: View {
         GeometryReader { geo in
             ZStack {
                 Color.black
-                if let data = song?.artworkData, let image = UIImage(data: data) {
+                if let key = song?.artworkKey, let image = ArtworkStore.shared.image(for: key, pointSize: max(geo.size.width, geo.size.height) / 6) {
                     Image(uiImage: image).resizable().scaledToFill()
                         .frame(width: geo.size.width, height: geo.size.height)
                         .clipped().blur(radius: 55).scaleEffect(1.35).opacity(0.85)
@@ -126,9 +126,7 @@ struct FullPlayerView: View {
     }
 
     private func toggleShuffle() {
-        let value = !player.shuffle
-        player.setShuffle(value)
-        store.updateSettings { $0.shuffle = value }
+        player.setShuffle(!player.shuffle)
     }
 
     private func cycleRepeat() {
@@ -147,35 +145,56 @@ struct QueueView: View {
             List {
                 ForEach(Array(player.queue.enumerated()), id: \.element.id) { index, song in
                     HStack(spacing: 10) {
-                        ArtworkView(song.artworkData).frame(width: 40, height: 40)
+                        ArtworkView(song.artworkKey).frame(width: 40, height: 40)
                         VStack(alignment: .leading) {
-                            Text(song.displayTitle).font(.subheadline)
-                            Text(song.displayArtist).font(.caption).foregroundColor(.secondary)
+                            Text(song.displayTitle).font(.subheadline).lineLimit(1)
+                            Text(song.displayArtist).font(.caption).foregroundColor(.secondary).lineLimit(1)
                         }
-                        Spacer()
+                        Spacer(minLength: 8)
                         if index == player.currentIndex {
                             Image(systemName: "waveform").foregroundColor(.petalPink)
+                                .frame(width: 28)
                         } else {
                             Button { player.removeFromQueue(id: song.id) } label: {
-                                Image(systemName: "xmark").foregroundColor(.secondary)
+                                Image(systemName: "xmark.circle.fill")
+                                    .foregroundColor(.secondary.opacity(0.7))
                             }
+                            .buttonStyle(.plain)
                         }
+                        Image(systemName: "line.3.horizontal")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundColor(.secondary)
+                            .frame(width: 30, height: 34)
+                            .contentShape(Rectangle())
+                            .accessibilityLabel(Text("Reordenar"))
                     }
                     .contentShape(Rectangle())
                     .onTapGesture {
+                        let selected = song
                         player.currentIndex = index
-                        player.play(song: song, context: player.queue)
+                        player.play(song: selected, context: player.queue)
                         presentation.wrappedValue.dismiss()
                     }
                 }
+                .onMove(perform: move)
             }
+            .environment(\.editMode, .constant(.active))
             .navigationTitle(L("queue"))
             .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(L("clear_upcoming")) { player.clearUpcoming() }
+                        .disabled(player.currentIndex + 1 >= player.queue.count)
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(L("done")) { presentation.wrappedValue.dismiss() }
                 }
             }
         }
+        .navigationViewStyle(.stack)
+    }
+
+    private func move(from source: IndexSet, to destination: Int) {
+        player.moveQueue(from: source, to: destination)
     }
 }
 

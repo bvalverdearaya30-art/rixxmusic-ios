@@ -3,29 +3,68 @@ import PhotosUI
 import UIKit
 
 struct ArtworkView: View {
+    let key: String?
     let data: Data?
     let cornerRadius: CGFloat
+    var size: CGFloat? = nil
 
-    init(_ data: Data?, cornerRadius: CGFloat = 8) {
+    @State private var image: UIImage?
+
+    init(_ key: String?, data: Data? = nil, cornerRadius: CGFloat = 8, size: CGFloat? = nil) {
+        self.key = key
         self.data = data
         self.cornerRadius = cornerRadius
+        self.size = size
     }
 
     var body: some View {
-        Group {
-            if let data, let image = UIImage(data: data) {
-                Image(uiImage: image).resizable().scaledToFill()
-            } else {
-                ZStack {
+        GeometryReader { geo in
+            let side = size ?? min(geo.size.width, geo.size.height)
+            ZStack {
+                if let image {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: side, height: side)
+                        .clipped()
+                } else {
                     LinearGradient(colors: [.petalPink.opacity(0.9), .petalDeep.opacity(0.95)],
                                    startPoint: .topLeading, endPoint: .bottomTrailing)
                     Image(systemName: "music.note")
-                        .font(.system(size: 26, weight: .light))
+                        .font(.system(size: max(14, side * 0.28), weight: .light))
                         .foregroundColor(.white.opacity(0.85))
                 }
             }
+            .frame(width: side, height: side)
+            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .onAppear { loadIfNeeded(pointSize: side) }
+            .onChange(of: key) { _ in image = nil; loadIfNeeded(pointSize: side) }
+            .onChange(of: data) { _ in image = nil; loadIfNeeded(pointSize: side) }
         }
-        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        .aspectRatio(1, contentMode: .fit)
+    }
+
+    private func loadIfNeeded(pointSize: CGFloat) {
+        guard image == nil else { return }
+        let currentKey = key
+        let currentData = data
+        let px = pointSize
+        DispatchQueue.global(qos: .userInitiated).async {
+            let resolved: UIImage?
+            if let currentKey {
+                resolved = ArtworkStore.shared.image(for: currentKey, pointSize: px)
+            } else if let currentData {
+                resolved = UIImage(data: currentData)
+            } else {
+                resolved = nil
+            }
+            guard let resolved else { return }
+            DispatchQueue.main.async {
+                if self.key == currentKey, self.data == currentData {
+                    self.image = resolved
+                }
+            }
+        }
     }
 }
 
@@ -37,7 +76,7 @@ struct MiniPlayer: View {
             if let song = player.currentSong {
                 HStack(spacing: 12) {
                     Button { player.showFullPlayer = true } label: {
-                        ArtworkView(song.artworkData, cornerRadius: 12)
+                        ArtworkView(song.artworkKey, cornerRadius: 12)
                             .frame(width: 54, height: 54)
                             .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.08), lineWidth: 1))
                     }
@@ -83,7 +122,6 @@ struct MiniPlayer: View {
                         .stroke(Color.white.opacity(0.08), lineWidth: 1)
                 )
                 .shadow(color: .black.opacity(0.18), radius: 12, y: 6)
-                .transition(.move(edge: .bottom))
             }
         }
         .animation(.easeInOut, value: player.currentSong?.id)
@@ -102,7 +140,7 @@ struct SongRow: View {
         HStack(spacing: 12) {
             Button { player.play(song: song, context: context) } label: {
                 HStack(spacing: 12) {
-                    ArtworkView(song.artworkData).frame(width: 48, height: 48)
+                    ArtworkView(song.artworkKey).frame(width: 48, height: 48)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(song.displayTitle).font(.body.weight(.medium)).lineLimit(1)
                         Text("\(song.displayArtist) · \(song.displayAlbum)").font(.caption).foregroundColor(.secondary).lineLimit(1)
@@ -157,8 +195,8 @@ struct PhotoPicker: UIViewControllerRepresentable {
             if let provider = results.first?.itemProvider, provider.canLoadObject(ofClass: UIImage.self) {
                 provider.loadObject(ofClass: UIImage.self) { object, _ in
                     if let image = object as? UIImage {
-                        let target = self.parent
-                        DispatchQueue.main.async { target.imageData = image.jpegData(compressionQuality: 0.9) }
+                        let data = image.jpegData(compressionQuality: 0.9)
+                        DispatchQueue.main.async { self.parent.imageData = data }
                     }
                 }
             }

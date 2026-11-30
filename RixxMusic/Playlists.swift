@@ -10,7 +10,7 @@ struct PlaylistListView: View {
             ForEach(store.library.playlists) { playlist in
                 NavigationLink { PlaylistDetailView(playlistID: playlist.id) } label: {
                     HStack(spacing: 12) {
-                        ArtworkView(playlist.artworkData).frame(width: 52, height: 52)
+                        ArtworkView(playlist.artworkKey).frame(width: 52, height: 52)
                         VStack(alignment: .leading) {
                             Text(playlist.name).font(.body.weight(.semibold))
                             Text("\(playlist.songIDs.count) \(L("songs"))").font(.caption).foregroundColor(.secondary)
@@ -61,7 +61,7 @@ struct PlaylistDetailView: View {
                 List {
                     Section {
                         HStack(spacing: 14) {
-                            ArtworkView(playlist.artworkData, cornerRadius: 12).frame(width: 92, height: 92)
+                            ArtworkView(playlist.artworkKey, cornerRadius: 12).frame(width: 92, height: 92)
                             VStack(alignment: .leading, spacing: 6) {
                                 Text(playlist.name).font(.title3.weight(.bold))
                                 Text("\(songs.count) \(L("songs"))").font(.caption).foregroundColor(.secondary)
@@ -85,7 +85,7 @@ struct PlaylistDetailView: View {
                                 showingRename = true
                             }
                             Spacer()
-                            Button(L("artwork")) { coverData = playlist.artworkData; showingCover = true }
+                            Button(L("artwork")) { coverData = ArtworkStore.shared.loadData(for: playlist.artworkKey); showingCover = true }
                             Spacer()
                             Button(L("select_songs")) { showingSongPicker = true }
                         }
@@ -95,7 +95,7 @@ struct PlaylistDetailView: View {
                     Section {
                         ForEach(songs) { song in
                             HStack(spacing: 10) {
-                                ArtworkView(song.artworkData).frame(width: 42, height: 42)
+                                ArtworkView(song.artworkKey).frame(width: 42, height: 42)
                                 VStack(alignment: .leading) {
                                     Text(song.displayTitle).font(.subheadline)
                                     Text(song.displayArtist).font(.caption).foregroundColor(.secondary)
@@ -150,7 +150,7 @@ struct PlaylistPickerView: View {
                         presentation.wrappedValue.dismiss()
                     } label: {
                         HStack {
-                            ArtworkView(playlist.artworkData).frame(width: 40, height: 40)
+                            ArtworkView(playlist.artworkKey).frame(width: 40, height: 40)
                             Text(playlist.name).foregroundColor(.primary)
                             Spacer()
                             Image(systemName: "plus").foregroundColor(.petalPink)
@@ -202,7 +202,7 @@ struct PlaylistSongPickerView: View {
                         store.add(songIDs: [song.id], toPlaylist: playlistID)
                     } label: {
                         HStack {
-                            ArtworkView(song.artworkData).frame(width: 40, height: 40)
+                            ArtworkView(song.artworkKey).frame(width: 40, height: 40)
                             VStack(alignment: .leading) {
                                 Text(song.displayTitle).foregroundColor(.primary)
                                 Text(song.displayArtist).font(.caption).foregroundColor(.secondary)
@@ -232,7 +232,7 @@ struct CoverEditorView: View {
     var body: some View {
         NavigationView {
             VStack(spacing: 20) {
-                ArtworkView(data, cornerRadius: 16).frame(width: 220, height: 220)
+                ArtworkView(nil, data: data, cornerRadius: 16).frame(width: 220, height: 220)
                 HStack(spacing: 16) {
                     Button(L("choose_photo")) { showingPhotos = true }
                     Button(L("choose_file")) { showingFiles = true }

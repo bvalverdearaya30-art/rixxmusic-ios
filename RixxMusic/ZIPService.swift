@@ -7,7 +7,7 @@ enum ZIPService {
         var songEntries: Int
     }
 
-    static func create(library: LibraryData, settings: AppSettings, songs: [Song], musicDirectory: URL, backupsDirectory: URL) -> BackupResult? {
+    static func create(library: LibraryData, settings: AppSettings, songs: [Song], musicDirectory: URL, backupsDirectory: URL, artworkDirectory: URL? = nil) -> BackupResult? {
         try? FileManager.default.createDirectory(at: backupsDirectory, withIntermediateDirectories: true)
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyyMMdd-HHmmss"
@@ -37,6 +37,12 @@ enum ZIPService {
         for song in songs {
             addFile(name: "music/\(song.fileName)", fileURL: song.fileURL(musicDirectory))
         }
+        if let artworkDirectory, FileManager.default.fileExists(atPath: artworkDirectory.path),
+           let artFiles = try? FileManager.default.contentsOfDirectory(at: artworkDirectory, includingPropertiesForKeys: nil) {
+            for file in artFiles where file.isFileURL {
+                addFile(name: "artwork/\(file.lastPathComponent)", fileURL: file)
+            }
+        }
 
         let centralStart = UInt32(handle.offsetInFile)
         var central = Data()
@@ -63,7 +69,7 @@ enum ZIPService {
         var songsRestored: Int
     }
 
-    static func restore(url: URL, musicDirectory: URL) -> RestoreResult {
+    static func restore(url: URL, musicDirectory: URL, artworkDirectory: URL? = nil) -> RestoreResult {
         guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else {
             return RestoreResult(songsRestored: 0)
         }
@@ -73,6 +79,7 @@ enum ZIPService {
         if let lib = files["library.json"], let value = try? decoder.decode(LibraryData.self, from: lib) { result.library = value }
         if let set = files["settings.json"], let value = try? decoder.decode(AppSettings.self, from: set) { result.settings = value }
         try? FileManager.default.createDirectory(at: musicDirectory, withIntermediateDirectories: true)
+        if let artworkDirectory { try? FileManager.default.createDirectory(at: artworkDirectory, withIntermediateDirectories: true) }
         for (name, content) in files where name.hasPrefix("music/") {
             let fileName = String(name.dropFirst("music/".count))
             guard !fileName.isEmpty, fileName != "." && fileName != ".." else { continue }
@@ -84,6 +91,14 @@ enum ZIPService {
                 try? content.write(to: target)
             }
             result.songsRestored += 1
+        }
+        if let artworkDirectory {
+            for (name, content) in files where name.hasPrefix("artwork/") {
+                let fileName = String(name.dropFirst("artwork/".count))
+                guard !fileName.isEmpty else { continue }
+                let target = artworkDirectory.appendingPathComponent(fileName)
+                try? content.write(to: target, options: .atomic)
+            }
         }
         return result
     }

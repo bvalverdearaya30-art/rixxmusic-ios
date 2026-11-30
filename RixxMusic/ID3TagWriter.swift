@@ -2,7 +2,7 @@ import Foundation
 
 /// Escribe etiquetas ID3v2.4 al principio de un MP3 sin tocar los fotogramas de audio.
 enum ID3TagWriter {
-    static func write(url: URL, song: Song) -> Bool {
+    static func write(url: URL, song: Song, artworkData: Data? = nil) -> Bool {
         guard let original = try? Data(contentsOf: url, options: .mappedIfSafe) else { return false }
         let audio = stripExistingID3(original)
         var frames = Data()
@@ -22,7 +22,8 @@ enum ID3TagWriter {
         if let lyrics = extra["lyrics"], !lyrics.isEmpty {
             var payload = Data([3, 117, 110, 100, 0]); payload.append(Data(lyrics.utf8)); appendFrame(&frames, id: "USLT", payload: payload)
         }
-        if let art = song.artworkData { appendPicture(&frames, data: art) }
+        let art = artworkData ?? ArtworkStore.shared.loadData(for: song.artworkKey)
+        if let art { appendPicture(&frames, data: art) }
 
         guard !frames.isEmpty else { return true }
         var tag = Data()

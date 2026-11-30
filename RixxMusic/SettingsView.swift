@@ -78,7 +78,7 @@ struct SettingsView: View {
 
             Section(L("storage")) {
                 Text(storageText).font(.caption)
-                Text("\(L("version")) 1.0.5").font(.caption).foregroundColor(.secondary)
+                Text("\(L("version")) 1.0.7").font(.caption).foregroundColor(.secondary)
             }
         }
         .navigationTitle(L("settings"))

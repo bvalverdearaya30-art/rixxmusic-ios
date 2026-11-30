@@ -76,6 +76,7 @@
 "now_playing" = "Reproduciendo";
 "played_from" = "Reproduciendo desde";
 "clear_queue" = "Vaciar cola";
+"clear_upcoming" = "Limpiar próximas";
 "remove" = "Quitar";
 "off" = "Desactivado";
 "all" = "Todo";

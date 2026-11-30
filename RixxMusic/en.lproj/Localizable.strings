@@ -76,6 +76,7 @@
 "now_playing" = "Now playing";
 "played_from" = "Played from";
 "clear_queue" = "Clear queue";
+"clear_upcoming" = "Clear upcoming";
 "remove" = "Remove";
 "off" = "Off";
 "all" = "All";

@@ -1,10 +1,40 @@
 import SwiftUI
 import PhotosUI
 import UIKit
+import ImageIO
+import CryptoKit
+
+final class ArtworkCache {
+    static let shared = ArtworkCache()
+    private let cache = NSCache<NSString, UIImage>()
+    private init() { cache.totalCostLimit = 48 * 1024 * 1024; cache.countLimit = 350 }
+    static func fingerprint(_ data: Data?) -> String {
+        guard let data = data else { return "none" }
+        let sample = Data(data.prefix(4096)) + Data(data.suffix(4096))
+        return "\(data.count)-\(SHA256.hash(data: sample))"
+    }
+    func image(_ data: Data?, pixels: Int = 900) -> UIImage? {
+        guard let data = data else { return nil }
+        let key = "\(Self.fingerprint(data))-\(pixels)" as NSString
+        if let image = cache.object(forKey: key) { return image }
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: pixels,
+                kCGImageSourceShouldCacheImmediately: true
+              ] as CFDictionary) else { return nil }
+        let image = UIImage(cgImage: cg)
+        cache.setObject(image, forKey: key, cost: cg.bytesPerRow * cg.height)
+        return image
+    }
+}
+
 
 struct ArtworkView: View {
     let data: Data?
     let cornerRadius: CGFloat
+    @State private var cachedImage: UIImage?
 
     init(_ data: Data?, cornerRadius: CGFloat = 8) {
         self.data = data
@@ -12,8 +42,9 @@ struct ArtworkView: View {
     }
 
     var body: some View {
+        GeometryReader { geometry in
         Group {
-            if let data, let image = UIImage(data: data) {
+            if let image = cachedImage {
                 Image(uiImage: image).resizable().scaledToFill()
             } else {
                 ZStack {
@@ -25,7 +56,16 @@ struct ArtworkView: View {
                 }
             }
         }
+        .frame(width: geometry.size.width, height: geometry.size.height)
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        .task(id: ArtworkCache.fingerprint(data) + "-" + String(geometry.size.width <= 100 ? 180 : 1000)) {
+            let source = data
+            let pixels = geometry.size.width <= 100 ? 180 : 1000
+            cachedImage = nil
+            let image = await Task.detached(priority: .utility) { ArtworkCache.shared.image(source, pixels: pixels) }.value
+            if !Task.isCancelled { cachedImage = image }
+        }
+        }
     }
 }
 

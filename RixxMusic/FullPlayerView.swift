@@ -4,15 +4,12 @@ import UIKit
 struct FullPlayerView: View {
     @EnvironmentObject var player: AudioEngine
     @EnvironmentObject var store: LibraryStore
-    @State private var dragging: Double?
     @State private var showQueue = false
     @State private var showEqualizer = false
     @State private var showPlaylists = false
     @State private var editingSong: Song?
 
     private var song: Song? { player.currentSong }
-    private var maxDuration: Double { max(1, player.duration > 0 ? player.duration : (song?.duration ?? 1)) }
-    private var elapsed: Double { min(maxDuration, max(0, dragging ?? player.progress)) }
 
     var body: some View {
         GeometryReader { geo in
@@ -53,16 +50,7 @@ struct FullPlayerView: View {
                                         .frame(width: 36, height: 36).background(.white.opacity(0.17), in: Circle())
                                 }.accessibilityLabel(Text("Más opciones"))
                             }
-                            VStack(spacing: 2) {
-                                PlayerTrackSlider(value: Binding(get: { elapsed }, set: { dragging = $0 }), maximum: maxDuration, thumb: false, onEditingChanged: { editing in
-                                    if !editing, let value = dragging { player.seek(to: value); dragging = nil }
-                                })
-                                HStack {
-                                    Text(formattedTime(elapsed))
-                                    Spacer()
-                                    Text("-" + formattedTime(maxDuration - elapsed))
-                                }.font(.caption2.monospacedDigit()).foregroundColor(.white.opacity(0.65))
-                            }.padding(.top, 19)
+                            PlaybackProgressView(clock: player.clock, player: player).padding(.top, 19)
                             HStack {
                                 Button { player.previous() } label: { Image(systemName: "backward.fill").font(.system(size: 34)) }
                                     .frame(maxWidth: .infinity).accessibilityLabel(Text("Anterior"))
@@ -71,14 +59,7 @@ struct FullPlayerView: View {
                                 Button { player.next() } label: { Image(systemName: "forward.fill").font(.system(size: 34)) }
                                     .frame(maxWidth: .infinity).accessibilityLabel(Text("Siguiente"))
                             }.frame(height: 100)
-                            HStack(spacing: 10) {
-                                Image(systemName: "speaker.fill")
-                                PlayerTrackSlider(value: Binding(get: { Double(player.volume) }, set: { value in
-                                    player.volume = Float(value)
-                                    store.updateSettings { $0.volume = Float(value) }
-                                }), maximum: 1, thumb: true).accessibilityLabel(Text("Volumen"))
-                                Image(systemName: "speaker.wave.3.fill")
-                            }.foregroundColor(.white.opacity(0.75))
+                            PlaybackVolumeView(player: player)
                             HStack {
                                 Button { cycleRepeat() } label: {
                                     Image(systemName: player.repeatMode == .one ? "repeat.1" : "repeat")
@@ -113,7 +94,7 @@ struct FullPlayerView: View {
         GeometryReader { geo in
             ZStack {
                 Color.black
-                if let data = song?.artworkData, let image = UIImage(data: data) {
+                if let data = song?.artworkData, let image = ArtworkCache.shared.image(data, pixels: 400) {
                     Image(uiImage: image).resizable().scaledToFill()
                         .frame(width: geo.size.width, height: geo.size.height)
                         .clipped().blur(radius: 55).scaleEffect(1.35).opacity(0.85)
@@ -138,43 +119,80 @@ struct FullPlayerView: View {
     }
 }
 
+private struct PlaybackProgressView: View {
+    @ObservedObject var clock: PlaybackClock
+    let player: AudioEngine
+    @State private var dragging: Double?
+    private var maximum: Double { max(1, clock.duration) }
+    private var elapsed: Double { min(maximum, max(0, dragging ?? clock.progress)) }
+    var body: some View {
+        VStack(spacing: 2) {
+            PlayerTrackSlider(value: Binding(get: { elapsed }, set: { dragging = $0 }), maximum: maximum, thumb: false, onEditingChanged: { editing in
+                if !editing, let value = dragging { player.seek(to: value); dragging = nil }
+            })
+            HStack { Text(formattedTime(elapsed)); Spacer(); Text("-" + formattedTime(maximum - elapsed)) }
+                .font(.caption2.monospacedDigit()).foregroundColor(.white.opacity(0.65))
+        }
+    }
+}
+
+private struct PlaybackVolumeView: View {
+    let player: AudioEngine
+    @State private var value: Double = 1
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "speaker.fill")
+            PlayerTrackSlider(value: Binding(get: { value }, set: { newValue in
+                value = newValue; player.volume = Float(newValue)
+            }), maximum: 1, thumb: true, onEditingChanged: { editing in
+                if !editing { LibraryStore.shared.updateSettings { $0.volume = Float(value) } }
+            }).accessibilityLabel(Text("Volumen"))
+            Image(systemName: "speaker.wave.3.fill")
+        }.foregroundColor(.white.opacity(0.75)).onAppear { value = Double(player.volume) }
+    }
+}
+
 struct QueueView: View {
     @EnvironmentObject var player: AudioEngine
     @Environment(\.presentationMode) private var presentation
+    @State private var editing: EditMode = .active
 
     var body: some View {
         NavigationView {
             List {
-                ForEach(Array(player.queue.enumerated()), id: \.element.id) { index, song in
-                    HStack(spacing: 10) {
-                        ArtworkView(song.artworkData).frame(width: 40, height: 40)
-                        VStack(alignment: .leading) {
-                            Text(song.displayTitle).font(.subheadline)
-                            Text(song.displayArtist).font(.caption).foregroundColor(.secondary)
-                        }
-                        Spacer()
-                        if index == player.currentIndex {
-                            Image(systemName: "waveform").foregroundColor(.petalPink)
-                        } else {
-                            Button { player.removeFromQueue(id: song.id) } label: {
-                                Image(systemName: "xmark").foregroundColor(.secondary)
-                            }
-                        }
+                if let song = player.currentSong {
+                    Section("Reproduciendo ahora") { queueRow(song, current: true) }
+                }
+                Section("A continuación") {
+                    ForEach((min(player.currentIndex + 1, player.queue.count))..<player.queue.count, id: \.self) { index in
+                        queueRow(player.queue[index], current: false)
+                            .contentShape(Rectangle())
+                            .onTapGesture { if !editing.isEditing { player.selectQueueIndex(index); presentation.wrappedValue.dismiss() } }
                     }
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        player.currentIndex = index
-                        player.play(song: song, context: player.queue)
-                        presentation.wrappedValue.dismiss()
+                    .onMove { offsets, destination in player.moveUpcoming(from: offsets, to: destination) }
+                    .onDelete { offsets in
+                        let first = player.currentIndex + 1
+                        for index in offsets.sorted(by: >) { player.removeUpcoming(at: first + index) }
                     }
                 }
             }
+            .environment(\.editMode, $editing)
             .navigationTitle(L("queue"))
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(L("done")) { presentation.wrappedValue.dismiss() }
-                }
+                ToolbarItem(placement: .navigationBarLeading) { EditButton() }
+                ToolbarItem(placement: .confirmationAction) { Button(L("done")) { presentation.wrappedValue.dismiss() } }
             }
+        }.navigationViewStyle(.stack)
+    }
+    private func queueRow(_ song: Song, current: Bool) -> some View {
+        HStack(spacing: 10) {
+            ArtworkView(song.artworkData).frame(width: 40, height: 40)
+            VStack(alignment: .leading) {
+                Text(song.displayTitle).font(.subheadline)
+                Text(song.displayArtist).font(.caption).foregroundColor(.secondary)
+            }
+            Spacer()
+            if current { Image(systemName: "waveform").foregroundColor(.petalPink) }
         }
     }
 }

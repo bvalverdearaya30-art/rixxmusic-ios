@@ -12,7 +12,7 @@ struct ImportSummary {
 final class LibraryStore: ObservableObject {
     static let shared = LibraryStore()
 
-    @Published var library: LibraryData
+    @Published var library: LibraryData { didSet { sortedCache = nil; songIndex = nil } }
     @Published var settings: AppSettings
 
     let documentsDirectory: URL
@@ -22,6 +22,8 @@ final class LibraryStore: ObservableObject {
     private let libraryURL: URL
     private let settingsURL: URL
     private let allowed = ["mp3", "m4a", "aac", "flac", "wav"]
+    private var sortedCache: (SortMode, [Song])?
+    private var songIndex: [String: Song]?
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
 
@@ -70,17 +72,39 @@ final class LibraryStore: ObservableObject {
 
     func save() {
         if let data = try? encoder.encode(library) { try? data.write(to: libraryURL, options: .atomic) }
-        if let data = try? encoder.encode(settings) { try? data.write(to: settingsURL, options: .atomic) }
+        saveSettings()
+    }
+
+    private func saveSettings() {
+        if let data = try? JSONEncoder().encode(settings) { try? data.write(to: settingsURL, options: .atomic) }
         UserDefaults.standard.set(settings.language.rawValue, forKey: "petal.language")
     }
 
     // MARK: - importaciÃ³n
 
-    func importURLs(_ urls: [URL]) -> ImportSummary {
+    @Published private(set) var isImporting = false
+    func importURLs(_ urls: [URL], completion: @escaping (ImportSummary) -> Void) {
+        guard !isImporting else { return }
+        isImporting = true
+        let existingHashes = Set(library.songs.map { $0.fileHash })
+        // Keep folder permissions alive until all child files have been copied.
+        let scoped = urls.filter { $0.startAccessingSecurityScopedResource() }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let (songs, summary) = self.prepareImport(urls, existingHashes: existingHashes)
+            scoped.forEach { $0.stopAccessingSecurityScopedResource() }
+            DispatchQueue.main.async {
+                if !songs.isEmpty { self.library.songs.append(contentsOf: songs); self.save() }
+                self.isImporting = false
+                completion(summary)
+            }
+        }
+    }
+
+    private func prepareImport(_ urls: [URL], existingHashes: Set<String>) -> ([Song], ImportSummary) {
         var summary = ImportSummary()
         let files = urls.flatMap { collectFiles($0) }
-        let existingHashes = Set(library.songs.map { $0.fileHash })
         var seen = existingHashes
+        var importedSongs: [Song] = []
 
         for source in files {
             let ext = source.pathExtension.lowercased()
@@ -119,12 +143,11 @@ final class LibraryStore: ObservableObject {
                 fileHash: hash,
                 extraMetadata: meta.extra
             )
-            library.songs.append(song)
+            importedSongs.append(song)
             seen.insert(hash)
             summary.imported += 1
         }
-        if summary.imported > 0 { save() }
-        return summary
+        return (importedSongs, summary)
     }
 
     private func collectFiles(_ url: URL) -> [URL] {
@@ -154,17 +177,24 @@ final class LibraryStore: ObservableObject {
 
     // MARK: - canciones
 
-    func song(withID id: String) -> Song? { library.songs.first { $0.id == id } }
+    func song(withID id: String) -> Song? {
+        if songIndex == nil { songIndex = Dictionary(library.songs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }) }
+        return songIndex?[id]
+    }
 
     func sortedSongs(_ songs: [Song]? = nil) -> [Song] {
+        if songs == nil, let cached = sortedCache, cached.0 == settings.sortMode { return cached.1 }
         let input = songs ?? library.songs
+        let result: [Song]
         switch settings.sortMode {
-        case .title: return input.sorted { $0.displayTitle.localizedCaseInsensitiveCompare($1.displayTitle) == .orderedAscending }
-        case .artist: return input.sorted { ($0.displayArtist, $0.displayTitle) < ($1.displayArtist, $1.displayTitle) }
-        case .album: return input.sorted { ($0.displayAlbum, $0.track) < ($1.displayAlbum, $1.track) }
-        case .duration: return input.sorted { $0.duration > $1.duration }
-        case .dateAdded: return input.sorted { $0.dateAdded > $1.dateAdded }
+        case .title: result = input.sorted { $0.displayTitle.localizedCaseInsensitiveCompare($1.displayTitle) == .orderedAscending }
+        case .artist: result = input.sorted { ($0.displayArtist, $0.displayTitle) < ($1.displayArtist, $1.displayTitle) }
+        case .album: result = input.sorted { ($0.displayAlbum, $0.track) < ($1.displayAlbum, $1.track) }
+        case .duration: result = input.sorted { $0.duration > $1.duration }
+        case .dateAdded: result = input.sorted { $0.dateAdded > $1.dateAdded }
         }
+        if songs == nil { sortedCache = (settings.sortMode, result) }
+        return result
     }
 
     func update(song: Song) {
@@ -224,7 +254,8 @@ final class LibraryStore: ObservableObject {
 
     func add(songIDs: [String], toPlaylist id: String) {
         guard let index = library.playlists.firstIndex(where: { $0.id == id }) else { return }
-        for songID in songIDs where !library.playlists[index].songIDs.contains(songID) {
+        var seen = Set(library.playlists[index].songIDs)
+        for songID in songIDs where seen.insert(songID).inserted {
             library.playlists[index].songIDs.append(songID)
         }
         save()
@@ -253,7 +284,7 @@ final class LibraryStore: ObservableObject {
 
     func updateSettings(_ body: (inout AppSettings) -> Void) {
         body(&settings)
-        save()
+        saveSettings()
     }
 
     @discardableResult

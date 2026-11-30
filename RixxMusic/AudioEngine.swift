@@ -5,18 +5,24 @@ import SwiftUI
 
 func cm(_ seconds: Double) -> CMTime { CMTime(seconds: max(0, seconds), preferredTimescale: 1000) }
 
+final class PlaybackClock: ObservableObject {
+    @Published var progress: Double = 0
+    @Published var duration: Double = 0
+}
+
 final class AudioEngine: NSObject, ObservableObject {
     static let shared = AudioEngine()
 
     @Published var currentSong: Song?
     @Published var isPlaying = false
-    @Published var progress: Double = 0
-    @Published var duration: Double = 0
+    let clock = PlaybackClock()
+    var progress: Double { get { clock.progress } set { if clock.progress != newValue { clock.progress = newValue } } }
+    var duration: Double { get { clock.duration } set { if clock.duration != newValue { clock.duration = newValue } } }
     @Published var queue: [Song] = []
     @Published var currentIndex = 0
     @Published var shuffle = false
     @Published var repeatMode: RepeatMode = .off
-    @Published var volume: Float = 1 { didSet { applyVolume() } }
+    var volume: Float = 1 { didSet { applyVolume() } }
     @Published var contextName = ""
     @Published var showFullPlayer = false
 
@@ -31,6 +37,9 @@ final class AudioEngine: NSObject, ObservableObject {
     private var preparedID: String?
     private var endObservers: [NSObjectProtocol] = []
     private var configured = false
+    private var lastNowPlayingSecond = -1
+    private var nowPlayingArtworkID: String?
+    private var nowPlayingArtwork: MPMediaItemArtwork?
 
     private var store: LibraryStore { LibraryStore.shared }
     private var settings: AppSettings { store.settings }
@@ -146,16 +155,38 @@ final class AudioEngine: NSObject, ObservableObject {
     func playNext(song: Song) {
         if queue.isEmpty { play(song: song, context: [song]); return }
         queue.insert(song, at: min(currentIndex + 1, queue.count))
+        refreshPreparedNext()
     }
 
     func removeFromQueue(id: String) {
-        guard let index = queue.firstIndex(where: { $0.id == id }), index != currentIndex else { return }
+        guard let index = queue.indices.first(where: { $0 > currentIndex && queue[$0].id == id }) else { return }
+        removeUpcoming(at: index)
+    }
+
+    func removeUpcoming(at index: Int) {
+        guard queue.indices.contains(index), index > currentIndex else { return }
         queue.remove(at: index)
-        if index < currentIndex { currentIndex -= 1 }
+        refreshPreparedNext()
+    }
+
+    func moveUpcoming(from offsets: IndexSet, to destination: Int) {
+        let first = currentIndex + 1
+        guard first < queue.count, offsets.allSatisfy({ $0 >= 0 && $0 < queue.count - first }),
+              destination >= 0, destination <= queue.count - first else { return }
+        var tail = Array(queue.dropFirst(first))
+        tail.move(fromOffsets: offsets, toOffset: destination)
+        queue = Array(queue.prefix(first)) + tail
+        refreshPreparedNext()
+    }
+
+    func selectQueueIndex(_ index: Int) {
+        guard queue.indices.contains(index), index != currentIndex else { return }
+        currentIndex = index
+        start(song: queue[index], crossfade: false)
     }
 
     func clearUpcoming() {
-        if currentIndex + 1 < queue.count { queue.removeSubrange((currentIndex + 1)..<queue.count) }
+        if currentIndex + 1 < queue.count { queue.removeSubrange((currentIndex + 1)..<queue.count); refreshPreparedNext() }
     }
 
     func setShuffle(_ enabled: Bool) {
@@ -165,6 +196,18 @@ final class AudioEngine: NSObject, ObservableObject {
         var tail = Array(queue.dropFirst(currentIndex + 1))
         tail.shuffle()
         queue = head + tail
+        refreshPreparedNext()
+    }
+
+    private func refreshPreparedNext() {
+        // Never interrupt a fade already in progress. The outgoing deck is still busy.
+        guard fadingPlayer == nil else { return }
+        let nextID = nextAutomaticIndex().map { queue[$0].id }
+        guard preparedID != nextID else { return }
+        inactivePlayer.cancelPendingPrerolls()
+        inactivePlayer.replaceCurrentItem(with: nil)
+        preparedID = nil
+        prepareNext()
     }
 
     // MARK: - motor de crossfade
@@ -216,6 +259,8 @@ final class AudioEngine: NSObject, ObservableObject {
         }
         active = active == 0 ? 1 : 0
         currentSong = song
+        lastNowPlayingSecond = -1
+        nowPlayingArtworkID = nil
         duration = song.duration
         progress = 0
         isPlaying = true
@@ -263,7 +308,7 @@ final class AudioEngine: NSObject, ObservableObject {
         timeObserver = player.addPeriodicTimeObserver(forInterval: cm(0.05), queue: .main) { [weak self, weak player] time in
             guard let self = self, let player = player, player === self.currentPlayer, self.currentSong != nil else { return }
             let elapsed = time.seconds.isFinite ? time.seconds : 0
-            self.progress = elapsed
+            if abs(self.progress - elapsed) >= 0.20 { self.progress = elapsed }
             let total = player.currentItem?.duration.seconds ?? self.duration
             if total.isFinite && total > 0 { self.duration = total }
             if let outgoing = self.fadingPlayer {
@@ -283,7 +328,11 @@ final class AudioEngine: NSObject, ObservableObject {
                     return
                 }
             }
-            if Int(elapsed * 20) % 20 == 0 { self.updateNowPlaying(elapsed: elapsed) }
+            let second = Int(elapsed)
+            if second != self.lastNowPlayingSecond {
+                self.lastNowPlayingSecond = second
+                self.updateNowPlaying(elapsed: elapsed)
+            }
         }
     }
 
@@ -340,9 +389,13 @@ final class AudioEngine: NSObject, ObservableObject {
             MPNowPlayingInfoPropertyElapsedPlaybackTime: elapsed ?? progress,
             MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0
         ]
-        if let data = song.artworkData, let image = UIImage(data: data) {
-            info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+        if nowPlayingArtworkID != song.id {
+            nowPlayingArtworkID = song.id
+            nowPlayingArtwork = ArtworkCache.shared.image(song.artworkData, pixels: 800).map { image in
+                MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+            }
         }
+        if let artwork = nowPlayingArtwork { info[MPMediaItemPropertyArtwork] = artwork }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     }
 

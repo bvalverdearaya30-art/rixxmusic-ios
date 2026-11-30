@@ -182,15 +182,16 @@ struct LibraryHomeView: View {
             .toolbar {
                 ToolbarItemGroup(placement: .navigationBarTrailing) {
                     NavigationLink { SearchView() } label: { Image(systemName: "magnifyingglass") }
-                    Button { showingImporter = true } label: { Image(systemName: "plus.circle.fill") }
+                    Button { showingImporter = true } label: { if store.isImporting { ProgressView() } else { Image(systemName: "plus.circle.fill") } }.disabled(store.isImporting)
                 }
             }
             .fileImporter(isPresented: $showingImporter, allowedContentTypes: importTypes,
                           allowsMultipleSelection: true) { result in
                 switch result {
                 case .success(let urls):
-                    let summary = store.importURLs(urls)
-                    importMessage = "\(L("imported")): \(summary.imported) · \(L("duplicates")): \(summary.duplicates)"
+                    store.importURLs(urls) { summary in
+                        importMessage = "\(L("imported")): \(summary.imported) · \(L("duplicates")): \(summary.duplicates)"
+                    }
                 case .failure(let error):
                     importMessage = error.localizedDescription
                 }
@@ -310,6 +311,7 @@ struct SongListView: View {
     }
 
     var body: some View {
+        let visibleSongs = filteredSongs
         List {
             if showingSearch {
                 HStack {
@@ -318,10 +320,10 @@ struct SongListView: View {
                     if !query.isEmpty { Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.borderless) }
                 }
             }
-            if filteredSongs.isEmpty {
+            if visibleSongs.isEmpty {
                 Text(L(songs.isEmpty ? "no_songs" : "no_results")).foregroundColor(.secondary)
             } else {
-                ForEach(filteredSongs) { song in SongRow(song: song, context: filteredSongs) }
+                ForEach(visibleSongs) { song in SongRow(song: song, context: visibleSongs) }
             }
         }
         .navigationTitle(title)
@@ -384,7 +386,8 @@ struct GroupedListView: View {
 struct FavoritesView: View {
     @EnvironmentObject var store: LibraryStore
     private var songs: [Song] {
-        store.sortedSongs(store.library.songs.filter { store.library.favoriteIDs.contains($0.id) })
+        let ids = Set(store.library.favoriteIDs)
+        return store.sortedSongs(store.library.songs.filter { ids.contains($0.id) })
     }
     var body: some View {
         SongListView(songs: songs, title: L("favorites"))

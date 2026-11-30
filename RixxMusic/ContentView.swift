@@ -303,8 +303,7 @@ struct SongListView: View {
     @FocusState private var searchFocused: Bool
     @State private var selecting = false
     @State private var selectedIDs: Set<String> = []
-    @State private var playlistIDs: [String] = []
-    @State private var showingPlaylistPicker = false
+    @State private var playlistRequest: PlaylistAddRequest?
 
     private var filteredSongs: [Song] {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -335,7 +334,7 @@ struct SongListView: View {
                     } label: {
                         Label("\(L("add_to_playlist")) (\(selectedIDs.count))", systemImage: "music.note.list")
                     }.disabled(selectedIDs.isEmpty)
-                }.foregroundColor(.petalPink)
+                }.buttonStyle(.borderless).foregroundColor(.petalPink)
             }
             if visibleSongs.isEmpty {
                 Text(L(songs.isEmpty ? "no_songs" : "no_results")).foregroundColor(.secondary)
@@ -387,8 +386,8 @@ struct SongListView: View {
                 .accessibilityLabel(Text(L("search_songs")))
             }
         }
-        .sheet(isPresented: $showingPlaylistPicker) {
-            PlaylistPickerView(songIDs: playlistIDs, onAdded: { endSelection() })
+        .sheet(item: $playlistRequest) { request in
+            PlaylistPickerView(songIDs: request.songIDs, onAdded: { endSelection() })
         }
     }
 
@@ -403,8 +402,7 @@ struct SongListView: View {
 
     private func openPlaylistPicker(_ ids: [String]) {
         guard !ids.isEmpty else { return }
-        playlistIDs = ids
-        showingPlaylistPicker = true
+        playlistRequest = PlaylistAddRequest(songIDs: ids)
     }
 }
 

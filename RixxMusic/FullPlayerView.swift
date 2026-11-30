@@ -7,7 +7,7 @@ struct FullPlayerView: View {
     @EnvironmentObject var store: LibraryStore
     @State private var showQueue = false
     @State private var showEqualizer = false
-    @State private var showPlaylists = false
+    @State private var playlistRequest: PlaylistAddRequest?
     @State private var editingSong: Song?
 
     private var song: Song? { player.currentSong }
@@ -21,17 +21,23 @@ struct FullPlayerView: View {
                         VStack(spacing: 0) {
                             Button { player.showFullPlayer = false } label: {
                                 Capsule().fill(Color.white.opacity(0.48)).frame(width: 34, height: 5)
-                                    .frame(width: 70, height: 25)
-                            }.accessibilityLabel(Text("Cerrar reproductor"))
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 25)
+                                    .contentShape(Rectangle())
+                            }
+                            .accessibilityLabel(Text("Cerrar reproductor"))
+                            .simultaneousGesture(dismissDrag)
                             let side = max(100, min(geo.size.width * 0.80, geo.size.height * 0.43))
                             ArtworkView(song.artworkData, cornerRadius: 16)
                                 .frame(width: side, height: side)
                                 .shadow(color: .black.opacity(0.28), radius: 20, y: 10)
                                 .padding(.top, 8)
                                 .padding(.bottom, 20)
+                                .contentShape(Rectangle())
+                                .simultaneousGesture(dismissDrag)
                             HStack(spacing: 12) {
                                 VStack(alignment: .leading, spacing: 4) {
-                                    Text(song.displayTitle).font(.system(size: 23, weight: .bold)).lineLimit(2)
+                                    Text(song.displayTitle).font(.system(size: 17, weight: .semibold)).lineLimit(2)
                                     Text(song.displayArtist).font(.system(size: 19)).foregroundColor(.white.opacity(0.75)).lineLimit(2)
                                 }
                                 Spacer(minLength: 0)
@@ -44,7 +50,7 @@ struct FullPlayerView: View {
                                 Menu {
                                     Button { showEqualizer = true } label: { Label("Ecualizador", systemImage: "slider.vertical.3") }
                                     Button { editingSong = song } label: { Label(L("edit_metadata"), systemImage: "square.and.pencil") }
-                                    Button { showPlaylists = true } label: { Label(L("add_to_playlist"), systemImage: "music.note.list") }
+                                    Button { playlistRequest = PlaylistAddRequest(songIDs: [song.id]) } label: { Label(L("add_to_playlist"), systemImage: "music.note.list") }
                                     Button { player.playNext(song: song) } label: { Label(L("play_next"), systemImage: "text.insert") }
                                 } label: {
                                     Image(systemName: "ellipsis").font(.system(size: 18, weight: .bold))
@@ -79,7 +85,19 @@ struct FullPlayerView: View {
                         .padding(.horizontal, max(24, geo.size.width * 0.08)).padding(.bottom, 14)
                         .frame(minHeight: geo.size.height, alignment: .center)
                     }
-                } else { Text(L("no_songs")) }
+                } else {
+                    VStack(spacing: 16) {
+                        Button { player.showFullPlayer = false } label: {
+                            Capsule().fill(Color.white.opacity(0.48)).frame(width: 34, height: 5)
+                                .frame(maxWidth: .infinity).frame(height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .accessibilityLabel(Text("Cerrar reproductor"))
+                        .simultaneousGesture(dismissDrag)
+                        Text(L("no_songs"))
+                        Spacer()
+                    }
+                }
             }
         }
         .foregroundColor(.white)
@@ -88,8 +106,21 @@ struct FullPlayerView: View {
         .statusBarHidden(false)
         .sheet(isPresented: $showQueue) { QueueView() }
         .sheet(isPresented: $showEqualizer) { NavigationView { EqualizerView().toolbar { ToolbarItem(placement: .confirmationAction) { Button(L("done")) { showEqualizer = false } } } }.navigationViewStyle(.stack) }
-        .sheet(isPresented: $showPlaylists) { if let song { PlaylistPickerView(songIDs: [song.id]) } }
+        .sheet(item: $playlistRequest) { request in PlaylistPickerView(songIDs: request.songIDs) }
         .sheet(item: $editingSong) { song in MetadataEditorView(song: song) }
+    }
+
+    // Only the header and artwork accept the dismissal gesture. Playback sliders
+    // and buttons retain their original gestures, and audio is not stopped.
+    private var dismissDrag: some Gesture {
+        DragGesture(minimumDistance: 15, coordinateSpace: .global)
+            .onEnded { value in
+                let y = value.translation.height
+                let x = abs(value.translation.width)
+                if y > 55 && y > x * 1.3 {
+                    player.showFullPlayer = false
+                }
+            }
     }
 
     private var backgroundArtwork: some View {
@@ -170,6 +201,7 @@ struct QueueView: View {
     @EnvironmentObject var player: AudioEngine
     @Environment(\.presentationMode) private var presentation
     @State private var editing: EditMode = .active
+    @State private var showSongSearch = false
 
     var body: some View {
         NavigationView {
@@ -193,10 +225,16 @@ struct QueueView: View {
             .environment(\.editMode, $editing)
             .navigationTitle(L("queue"))
             .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) { EditButton() }
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button { showSongSearch = true } label: {
+                        Image(systemName: "magnifyingglass")
+                    }
+                    .accessibilityLabel(Text(L("queue_search")))
+                }
                 ToolbarItem(placement: .confirmationAction) { Button(L("done")) { presentation.wrappedValue.dismiss() } }
             }
         }.navigationViewStyle(.stack)
+        .sheet(isPresented: $showSongSearch) { QueueSongSearchView() }
     }
     private func queueRow(_ song: Song, current: Bool) -> some View {
         HStack(spacing: 10) {
@@ -208,6 +246,82 @@ struct QueueView: View {
             Spacer()
             if current { Image(systemName: "waveform").foregroundColor(.petalPink) }
         }
+    }
+}
+
+// Search the complete library without leaving the queue or changing playback.
+private struct QueueSongSearchView: View {
+    @EnvironmentObject private var store: LibraryStore
+    @EnvironmentObject private var player: AudioEngine
+    @Environment(\.dismiss) private var dismiss
+    @FocusState private var searchFocused: Bool
+    @State private var query = ""
+
+    private var results: [Song] {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !term.isEmpty else { return [] }
+        return store.sortedSongs().filter { song in
+            [song.displayTitle, song.displayArtist, song.displayAlbum, song.originalName]
+                .contains { $0.localizedStandardContains(term) }
+        }
+    }
+
+    var body: some View {
+        NavigationView {
+            VStack(spacing: 0) {
+                HStack(spacing: 10) {
+                    Image(systemName: "magnifyingglass").foregroundColor(.secondary)
+                    TextField(L("search_songs"), text: $query)
+                        .focused($searchFocused)
+                        .submitLabel(.search)
+                        .autocorrectionDisabled()
+                    if !query.isEmpty {
+                        Button { query = "" } label: {
+                            Image(systemName: "xmark.circle.fill").foregroundColor(.secondary)
+                        }.accessibilityLabel(Text(L("clear_search")))
+                    }
+                }
+                .padding(12)
+                .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
+                .padding()
+                let matches = results
+                if matches.isEmpty {
+                    Text(L(query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "queue_search_hint" : "no_results"))
+                        .foregroundColor(.secondary).padding()
+                    Spacer()
+                } else {
+                    List(matches) { song in
+                        Button {
+                            player.playNext(song: song)
+                            dismiss()
+                        } label: {
+                            HStack(spacing: 10) {
+                                ArtworkView(song.artworkData).frame(width: 40, height: 40)
+                                VStack(alignment: .leading) {
+                                    Text(song.displayTitle).font(.subheadline).foregroundColor(.primary)
+                                    Text(song.displayArtist).font(.caption).foregroundColor(.secondary)
+                                }
+                                Spacer()
+                                Image(systemName: "text.insert").foregroundColor(.petalPink)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint(Text(L("play_next")))
+                    }
+                    .listStyle(.plain)
+                }
+            }
+            .navigationTitle(L("queue_search"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L("cancel")) { dismiss() }
+                }
+            }
+            .onAppear { searchFocused = true }
+        }
+        .navigationViewStyle(.stack)
     }
 }
 

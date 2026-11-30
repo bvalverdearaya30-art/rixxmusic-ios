@@ -12,7 +12,11 @@ struct ImportSummary {
 final class LibraryStore: ObservableObject {
     static let shared = LibraryStore()
 
-    @Published var library: LibraryData { didSet { sortedCache = nil; songIndex = nil } }
+    @Published var library: LibraryData {
+        didSet {
+            if !updatingReferencesOnly { sortedCache = nil; songIndex = nil }
+        }
+    }
     @Published var settings: AppSettings
 
     let documentsDirectory: URL
@@ -24,6 +28,9 @@ final class LibraryStore: ObservableObject {
     private let allowed = ["mp3", "m4a", "aac", "flac", "wav"]
     private var sortedCache: (SortMode, [Song])?
     private var songIndex: [String: Song]?
+    private var updatingReferencesOnly = false
+    private let libraryWriteQueue = DispatchQueue(label: "com.rixxmusic.library.persistence", qos: .utility)
+    private var pendingFavoriteSave: DispatchWorkItem?
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
 
@@ -71,8 +78,35 @@ final class LibraryStore: ObservableObject {
     }
 
     func save() {
-        if let data = try? encoder.encode(library) { try? data.write(to: libraryURL, options: .atomic) }
+        // All writes to library.json use one serial queue, so a delayed favorite
+        // snapshot can never overwrite a newer import, playlist or restored backup.
+        pendingFavoriteSave?.cancel()
+        pendingFavoriteSave = nil
+        let snapshot = library
+        libraryWriteQueue.sync { writeLibrary(snapshot) }
         saveSettings()
+    }
+
+    private func writeLibrary(_ snapshot: LibraryData) {
+        if let data = try? encoder.encode(snapshot) {
+            try? data.write(to: libraryURL, options: .atomic)
+        }
+    }
+
+    private func scheduleFavoriteSave() {
+        // Coalesce rapid taps, without encoding artwork or writing JSON on the UI thread.
+        pendingFavoriteSave?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.flushFavoriteSave() }
+        pendingFavoriteSave = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.20, execute: work)
+    }
+
+    func flushFavoriteSave() {
+        guard let pending = pendingFavoriteSave else { return }
+        pending.cancel()
+        pendingFavoriteSave = nil
+        let snapshot = library
+        libraryWriteQueue.async { [self] in writeLibrary(snapshot) }
     }
 
     private func saveSettings() {
@@ -217,62 +251,82 @@ final class LibraryStore: ObservableObject {
     }
 
     func toggleFavorite(_ songID: String) {
-        if library.favoriteIDs.contains(songID) {
-            library.favoriteIDs.removeAll { $0 == songID }
+        // Publish the new state once, immediately; song caches remain valid.
+        var ids = library.favoriteIDs
+        if ids.contains(songID) {
+            ids.removeAll { $0 == songID }
         } else {
-            library.favoriteIDs.append(songID)
+            ids.append(songID)
         }
-        save()
-        objectWillChange.send()
+        updatingReferencesOnly = true
+        library.favoriteIDs = ids
+        updatingReferencesOnly = false
+        scheduleFavoriteSave()
     }
 
     func isFavorite(_ songID: String) -> Bool { library.favoriteIDs.contains(songID) }
 
     // MARK: - playlists
 
+    // All reference changes publish once, retain song caches and use the same
+    // serialized, coalesced persistence as favorites.
+    private func updatePlaylists(_ playlists: [Playlist]) {
+        updatingReferencesOnly = true
+        library.playlists = playlists
+        updatingReferencesOnly = false
+        scheduleFavoriteSave()
+    }
+
     func createPlaylist(name: String, artwork: Data? = nil, songIDs: [String] = []) -> Playlist {
-        let playlist = Playlist(id: UUID().uuidString, name: name, artworkData: artwork,
-                                songIDs: songIDs, dateCreated: Date().timeIntervalSince1970)
-        library.playlists.append(playlist)
-        save()
+        var playlist = Playlist(id: UUID().uuidString, name: name, artworkData: artwork,
+                                songIDs: [], dateCreated: Date().timeIntervalSince1970)
+        playlist.appendUniqueSongIDs(songIDs, validIDs: Set(library.songs.map(\.id)))
+        var lists = library.playlists
+        lists.append(playlist)
+        updatePlaylists(lists)
         return playlist
     }
 
     func renamePlaylist(id: String, name: String, artwork: Data? = nil) {
         guard let index = library.playlists.firstIndex(where: { $0.id == id }) else { return }
-        library.playlists[index].name = name
-        if let artwork { library.playlists[index].artworkData = artwork }
-        save()
-        objectWillChange.send()
+        var lists = library.playlists
+        lists[index].name = name
+        if let artwork { lists[index].artworkData = artwork }
+        updatePlaylists(lists)
+    }
+
+    func setPlaylistArtwork(id: String, artwork: Data?) {
+        guard let index = library.playlists.firstIndex(where: { $0.id == id }) else { return }
+        var lists = library.playlists
+        lists[index].artworkData = artwork
+        updatePlaylists(lists)
     }
 
     func deletePlaylist(id: String) {
-        library.playlists.removeAll { $0.id == id }
-        save()
-        objectWillChange.send()
+        updatePlaylists(library.playlists.filter { $0.id != id })
     }
 
-    func add(songIDs: [String], toPlaylist id: String) {
-        guard let index = library.playlists.firstIndex(where: { $0.id == id }) else { return }
-        var seen = Set(library.playlists[index].songIDs)
-        let additions = songIDs.filter { seen.insert($0).inserted }
-        guard !additions.isEmpty else { return }
-        library.playlists[index].songIDs.append(contentsOf: additions)
-        save()
+    @discardableResult
+    func add(songIDs: [String], toPlaylist id: String) -> Int {
+        guard let index = library.playlists.firstIndex(where: { $0.id == id }) else { return 0 }
+        var lists = library.playlists
+        let count = lists[index].appendUniqueSongIDs(songIDs, validIDs: Set(library.songs.map(\.id)))
+        if count > 0 { updatePlaylists(lists) }
+        return count
     }
 
     func remove(songID: String, fromPlaylist id: String) {
         guard let index = library.playlists.firstIndex(where: { $0.id == id }) else { return }
-        library.playlists[index].songIDs.removeAll { $0 == songID }
-        save()
-        objectWillChange.send()
+        var lists = library.playlists
+        lists[index].songIDs.removeAll { $0 == songID }
+        updatePlaylists(lists)
     }
 
     func moveSong(inPlaylist id: String, from: IndexSet, to: Int) {
         guard let index = library.playlists.firstIndex(where: { $0.id == id }) else { return }
-        library.playlists[index].songIDs.move(fromOffsets: from, toOffset: to)
-        save()
-        objectWillChange.send()
+        var lists = library.playlists
+        lists[index].songIDs.move(fromOffsets: from, toOffset: to)
+        updatePlaylists(lists)
     }
 
     func songs(in playlist: Playlist) -> [Song] {

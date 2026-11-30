@@ -136,7 +136,7 @@ struct SongRow: View {
     let song: Song
     let context: [Song]
     @State private var editing = false
-    @State private var showingPlaylists = false
+    @State private var playlistRequest: PlaylistAddRequest?
 
     var body: some View {
         HStack(spacing: 12) {
@@ -157,7 +157,7 @@ struct SongRow: View {
                     Label(store.isFavorite(song.id) ? L("remove_from_favorites") : L("add_to_favorites"),
                           systemImage: store.isFavorite(song.id) ? "heart.fill" : "heart")
                 }
-                Button { showingPlaylists = true } label: { Label(L("add_to_playlist"), systemImage: "music.note.list") }
+                Button { playlistRequest = PlaylistAddRequest(songIDs: [song.id]) } label: { Label(L("add_to_playlist"), systemImage: "music.note.list") }
                 Button { editing = true } label: { Label(L("edit_metadata"), systemImage: "square.and.pencil") }
                 Button(role: .destructive) { store.delete(song: song) } label: {
                     Label(L("remove_from_library"), systemImage: "trash")
@@ -169,7 +169,7 @@ struct SongRow: View {
             }
         }
         .sheet(isPresented: $editing) { MetadataEditorView(song: song) }
-        .sheet(isPresented: $showingPlaylists) { PlaylistPickerView(songIDs: [song.id]) }
+        .sheet(item: $playlistRequest) { request in PlaylistPickerView(songIDs: request.songIDs) }
     }
 }
 

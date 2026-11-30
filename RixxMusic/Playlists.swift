@@ -1,4 +1,10 @@
 import SwiftUI
+import UniformTypeIdentifiers
+
+struct PlaylistAddRequest: Identifiable {
+    let id = UUID()
+    let songIDs: [String]
+}
 
 struct PlaylistListView: View {
     @EnvironmentObject var store: LibraryStore
@@ -45,9 +51,12 @@ struct PlaylistDetailView: View {
     let playlistID: String
     @State private var showingRename = false
     @State private var renameText = ""
-    @State private var showingCover = false
+    private enum Editor: String, Identifiable {
+        case cover, songs
+        var id: String { rawValue }
+    }
+    @State private var editor: Editor?
     @State private var coverData: Data?
-    @State private var showingSongPicker = false
 
     private var playlist: Playlist? { store.library.playlists.first { $0.id == playlistID } }
     private var songs: [Song] {
@@ -76,6 +85,7 @@ struct PlaylistDetailView: View {
                                     } label: { Label(L("shuffle"), systemImage: "shuffle").font(.caption) }
                                     .disabled(songs.isEmpty)
                                 }
+                                .buttonStyle(.borderless)
                                 .foregroundColor(.petalPink)
                             }
                         }
@@ -85,10 +95,11 @@ struct PlaylistDetailView: View {
                                 showingRename = true
                             }
                             Spacer()
-                            Button(L("artwork")) { coverData = playlist.artworkData; showingCover = true }
+                            Button(L("artwork")) { coverData = playlist.artworkData; editor = .cover }
                             Spacer()
-                            Button(L("select_songs")) { showingSongPicker = true }
+                            Button(L("select_songs")) { editor = .songs }
                         }
+                        .buttonStyle(.borderless)
                         .font(.caption)
                         .foregroundColor(.petalPink)
                     }
@@ -103,7 +114,7 @@ struct PlaylistDetailView: View {
                                 Spacer()
                                 Button { store.remove(songID: song.id, fromPlaylist: playlist.id) } label: {
                                     Image(systemName: "xmark.circle.fill").foregroundColor(.petalPink.opacity(0.75))
-                                }
+                                }.buttonStyle(.borderless)
                             }
                         }
                         .onMove { indices, newOffset in
@@ -122,14 +133,16 @@ struct PlaylistDetailView: View {
                 if !renameText.isEmpty { store.renamePlaylist(id: playlistID, name: renameText) }
             }
         }
-        .sheet(isPresented: $showingCover) {
-            CoverEditorView(data: $coverData, title: L("playlist_name")) {
-                store.renamePlaylist(id: playlistID, name: playlist?.name ?? "", artwork: coverData)
-                showingCover = false
+        .sheet(item: $editor) { item in
+            switch item {
+            case .cover:
+                CoverEditorView(data: $coverData, title: L("artwork")) {
+                    store.setPlaylistArtwork(id: playlistID, artwork: coverData)
+                    editor = nil
+                }
+            case .songs:
+                PlaylistSongPickerView(playlistID: playlistID)
             }
-        }
-        .sheet(isPresented: $showingSongPicker) {
-            PlaylistSongPickerView(playlistID: playlistID)
         }
     }
 }
@@ -141,15 +154,20 @@ struct PlaylistPickerView: View {
     var onAdded: (() -> Void)? = nil
     @State private var newName = ""
     @State private var showingNew = false
+    @State private var message = ""
 
     var body: some View {
         NavigationView {
             List {
                 ForEach(store.library.playlists) { playlist in
                     Button {
-                        store.add(songIDs: songIDs, toPlaylist: playlist.id)
-                        onAdded?()
-                        presentation.wrappedValue.dismiss()
+                        let count = store.add(songIDs: songIDs, toPlaylist: playlist.id)
+                        if count > 0 {
+                            onAdded?()
+                            presentation.wrappedValue.dismiss()
+                        } else {
+                            message = L("playlist_no_new_songs")
+                        }
                     } label: {
                         HStack {
                             ArtworkView(playlist.artworkData).frame(width: 40, height: 40)
@@ -157,13 +175,16 @@ struct PlaylistPickerView: View {
                             Spacer()
                             Image(systemName: "plus").foregroundColor(.petalPink)
                         }
-                    }
+                    }.buttonStyle(.borderless)
                 }
                 Button { showingNew = true } label: {
                     Label(L("new_playlist"), systemImage: "plus.circle").foregroundColor(.petalPink)
                 }
             }
             .navigationTitle(L("add_to_playlist"))
+            .confirmationDialog(message, isPresented: Binding(get: { !message.isEmpty }, set: { if !$0 { message = "" } }), titleVisibility: .visible) {
+                Button(L("done"), role: .cancel) { message = "" }
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(L("cancel")) { presentation.wrappedValue.dismiss() } }
             }
@@ -186,23 +207,33 @@ struct PlaylistPickerView: View {
 
 struct PlaylistSongPickerView: View {
     @EnvironmentObject var store: LibraryStore
-    @Environment(\.presentationMode) private var presentation
+    @Environment(\.dismiss) private var dismiss
     let playlistID: String
     @State private var query = ""
-
-    private var songs: [Song] {
-        let q = query.lowercased()
-        let list = store.sortedSongs()
-        return q.isEmpty ? list : list.filter { $0.displayTitle.lowercased().contains(q) || $0.displayArtist.lowercased().contains(q) }
-    }
+    @State private var selected: Set<String> = []
 
     var body: some View {
+        let allSongs = store.sortedSongs()
+        let existing = Set(store.library.playlists.first { $0.id == playlistID }?.songIDs ?? [])
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let visible = q.isEmpty ? allSongs : allSongs.filter {
+            $0.displayTitle.localizedStandardContains(q) || $0.displayArtist.localizedStandardContains(q)
+        }
         NavigationView {
             List {
                 TextField(L("search"), text: $query).textFieldStyle(.roundedBorder)
-                ForEach(songs) { song in
+                Section {
+                    Button(L("select_all_songs")) { selected = Set(allSongs.map(\.id)).subtracting(existing) }
+                    Button(L("deselect_all_songs")) { selected.removeAll() }
+                    Button("\(L("add_to_playlist")) (\(selected.count))") {
+                        store.add(songIDs: allSongs.filter { selected.contains($0.id) }.map(\.id), toPlaylist: playlistID)
+                        dismiss()
+                    }.disabled(selected.isEmpty)
+                }.buttonStyle(.borderless).foregroundColor(.petalPink)
+                ForEach(visible) { song in
                     Button {
-                        store.add(songIDs: [song.id], toPlaylist: playlistID)
+                        if selected.contains(song.id) { selected.remove(song.id) }
+                        else { selected.insert(song.id) }
                     } label: {
                         HStack {
                             ArtworkView(song.artworkData).frame(width: 40, height: 40)
@@ -211,16 +242,23 @@ struct PlaylistSongPickerView: View {
                                 Text(song.displayArtist).font(.caption).foregroundColor(.secondary)
                             }
                             Spacer()
-                            Image(systemName: "plus").foregroundColor(.petalPink)
-                        }
-                    }
+                            Image(systemName: existing.contains(song.id) || selected.contains(song.id) ? "checkmark.circle.fill" : "circle")
+                                .foregroundColor(existing.contains(song.id) ? .secondary : .petalPink)
+                        }.contentShape(Rectangle())
+                    }.buttonStyle(.plain).disabled(existing.contains(song.id))
                 }
             }
             .navigationTitle(L("select_songs"))
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button(L("done")) { presentation.wrappedValue.dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(L("cancel")) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L("done")) {
+                        store.add(songIDs: allSongs.filter { selected.contains($0.id) }.map(\.id), toPlaylist: playlistID)
+                        dismiss()
+                    }
+                }
             }
-        }
+        }.navigationViewStyle(.stack)
     }
 }
 

@@ -19,6 +19,7 @@ struct RixxMusicApp: App {
                 .onAppear { player.refreshSettings() }
                 .onChange(of: scenePhase) { phase in
                     if phase == .active { player.refreshSettings() }
+                    else { store.flushFavoriteSave() }
                 }
         }
     }

@@ -60,6 +60,20 @@ final class RixxMusicTests: XCTestCase {
         XCTAssertEqual(meta?.artist, "Artista FLAC")
     }
 
+    func testPlaylistReferencesDeduplicateAndPersist() throws {
+        let ids = (0..<10_000).map { "song-\($0)" }
+        let valid = Set(ids)
+        var list = Playlist(id: "list", name: "Prueba", artworkData: nil, songIDs: [], dateCreated: 0)
+        XCTAssertEqual(list.appendUniqueSongIDs([ids[0]], validIDs: valid), 1)
+        XCTAssertEqual(list.appendUniqueSongIDs(ids + [ids[0], "missing"], validIDs: valid), 9_999)
+        XCTAssertEqual(list.appendUniqueSongIDs(ids, validIDs: valid), 0)
+        XCTAssertEqual(list.songIDs, ids)
+        let encoded = try JSONEncoder().encode(list)
+        let decoded = try JSONDecoder().decode(Playlist.self, from: encoded)
+        XCTAssertEqual(decoded.songIDs, ids)
+        XCTAssertLessThan(encoded.count, 200_000)
+    }
+
     func testBackupRoundTrip() throws {
         let dir = try tempDirectory()
         let music = dir.appendingPathComponent("Music", isDirectory: true)

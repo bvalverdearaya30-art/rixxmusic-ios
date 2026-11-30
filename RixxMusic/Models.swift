@@ -30,6 +30,15 @@ struct Playlist: Codable, Identifiable, Hashable {
     var artworkData: Data?
     var songIDs: [String]
     var dateCreated: Double
+
+    // Playlists contain references only, never audio files or copies of Song.
+    @discardableResult
+    mutating func appendUniqueSongIDs(_ ids: [String], validIDs: Set<String>) -> Int {
+        var seen = Set(songIDs)
+        let additions = ids.filter { validIDs.contains($0) && seen.insert($0).inserted }
+        songIDs.append(contentsOf: additions)
+        return additions.count
+    }
 }
 
 struct LibraryData: Codable {

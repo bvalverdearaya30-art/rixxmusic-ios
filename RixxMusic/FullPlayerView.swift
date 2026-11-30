@@ -173,10 +173,12 @@ private struct PlaybackVolumeView: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: "speaker.fill")
+                .offset(y: -2)
             SystemVolumeSlider()
                 .frame(height: 28)
                 .accessibilityLabel(Text(L("device_volume")))
             Image(systemName: "speaker.wave.3.fill")
+                .offset(y: -2)
         }.foregroundColor(.white.opacity(0.75))
     }
 }

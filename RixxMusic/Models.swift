@@ -13,6 +13,7 @@ struct Song: Codable, Identifiable, Hashable {
     var folder: String
     var duration: Double
     var dateAdded: Double
+    var dateModified: Double
     var originalName: String
     var fileHash: String
     var extraMetadata: [String: String]? = nil
@@ -22,6 +23,53 @@ struct Song: Codable, Identifiable, Hashable {
     var displayAlbum: String { album.isEmpty ? L("unknown_album") : album }
 
     func fileURL(_ musicDirectory: URL) -> URL { musicDirectory.appendingPathComponent(fileName) }
+
+    init(id: String, title: String, artist: String, album: String, genre: String, year: String,
+         track: Int, artworkData: Data?, fileName: String, folder: String, duration: Double,
+         dateAdded: Double, dateModified: Double? = nil, originalName: String, fileHash: String,
+         extraMetadata: [String: String]? = nil) {
+        self.id = id
+        self.title = title
+        self.artist = artist
+        self.album = album
+        self.genre = genre
+        self.year = year
+        self.track = track
+        self.artworkData = artworkData
+        self.fileName = fileName
+        self.folder = folder
+        self.duration = duration
+        self.dateAdded = dateAdded
+        self.dateModified = dateModified ?? dateAdded
+        self.originalName = originalName
+        self.fileHash = fileHash
+        self.extraMetadata = extraMetadata
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, title, artist, album, genre, year, track, artworkData, fileName, folder
+        case duration, dateAdded, dateModified, originalName, fileHash, extraMetadata
+    }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decode(String.self, forKey: .id)
+        title = try values.decode(String.self, forKey: .title)
+        artist = try values.decode(String.self, forKey: .artist)
+        album = try values.decode(String.self, forKey: .album)
+        genre = try values.decode(String.self, forKey: .genre)
+        year = try values.decode(String.self, forKey: .year)
+        track = try values.decode(Int.self, forKey: .track)
+        artworkData = try values.decodeIfPresent(Data.self, forKey: .artworkData)
+        fileName = try values.decode(String.self, forKey: .fileName)
+        folder = try values.decode(String.self, forKey: .folder)
+        duration = try values.decode(Double.self, forKey: .duration)
+        dateAdded = try values.decode(Double.self, forKey: .dateAdded)
+        dateModified = try values.decodeIfPresent(Double.self, forKey: .dateModified) ?? dateAdded
+        originalName = try values.decode(String.self, forKey: .originalName)
+        fileHash = try values.decode(String.self, forKey: .fileHash)
+        extraMetadata = try values.decodeIfPresent([String: String].self, forKey: .extraMetadata)
+    }
 }
 
 struct Playlist: Codable, Identifiable, Hashable {
@@ -30,6 +78,9 @@ struct Playlist: Codable, Identifiable, Hashable {
     var artworkData: Data?
     var songIDs: [String]
     var dateCreated: Double
+    var dateModified: Double
+    var sortMode: SortMode
+    var sortDirection: SortDirection
 
     // Playlists contain references only, never audio files or copies of Song.
     @discardableResult
@@ -38,6 +89,35 @@ struct Playlist: Codable, Identifiable, Hashable {
         let additions = ids.filter { validIDs.contains($0) && seen.insert($0).inserted }
         songIDs.append(contentsOf: additions)
         return additions.count
+    }
+
+    init(id: String, name: String, artworkData: Data?, songIDs: [String], dateCreated: Double,
+         dateModified: Double? = nil, sortMode: SortMode = .dateAdded,
+         sortDirection: SortDirection = .descending) {
+        self.id = id
+        self.name = name
+        self.artworkData = artworkData
+        self.songIDs = songIDs
+        self.dateCreated = dateCreated
+        self.dateModified = dateModified ?? dateCreated
+        self.sortMode = sortMode
+        self.sortDirection = sortDirection
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, artworkData, songIDs, dateCreated, dateModified, sortMode, sortDirection
+    }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decode(String.self, forKey: .id)
+        name = try values.decode(String.self, forKey: .name)
+        artworkData = try values.decodeIfPresent(Data.self, forKey: .artworkData)
+        songIDs = try values.decode([String].self, forKey: .songIDs)
+        dateCreated = try values.decode(Double.self, forKey: .dateCreated)
+        dateModified = try values.decodeIfPresent(Double.self, forKey: .dateModified) ?? dateCreated
+        sortMode = try values.decodeIfPresent(SortMode.self, forKey: .sortMode) ?? .dateAdded
+        sortDirection = try values.decodeIfPresent(SortDirection.self, forKey: .sortDirection) ?? .descending
     }
 }
 
@@ -72,16 +152,86 @@ enum LanguageMode: String, Codable, CaseIterable, Identifiable {
 }
 
 enum SortMode: String, Codable, CaseIterable, Identifiable {
-    case title, artist, album, duration, dateAdded
+    case dateAdded, dateModified, title, artist, album, duration, manual
     var id: String { rawValue }
+    static let libraryOptions: [SortMode] = [.dateAdded, .dateModified, .title, .artist, .album, .duration]
     var label: String {
         switch self {
+        case .dateAdded: return L("sort_recently_added")
+        case .dateModified: return L("sort_last_modified")
         case .title: return L("sort_title")
         case .artist: return L("sort_artist")
         case .album: return L("sort_album")
         case .duration: return L("sort_duration")
-        case .dateAdded: return L("sort_date_added")
+        case .manual: return L("sort_manual")
         }
+    }
+}
+
+enum SortDirection: String, Codable, CaseIterable, Identifiable {
+    case ascending, descending
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .ascending: return L("sort_ascending")
+        case .descending: return L("sort_descending")
+        }
+    }
+}
+
+enum PlaylistListSortMode: String, Codable, CaseIterable, Identifiable {
+    case dateCreated, dateModified, name
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .dateCreated: return L("sort_recent_playlists")
+        case .dateModified: return L("sort_last_modified")
+        case .name: return L("sort_playlist_name")
+        }
+    }
+}
+
+enum SongSorter {
+    static func sorted(_ songs: [Song], by mode: SortMode, direction: SortDirection) -> [Song] {
+        guard mode != .manual else { return songs }
+        return songs.sorted { left, right in
+            let result = compare(left, right, by: mode)
+            let comparison = result == .orderedSame
+                ? left.id.localizedStandardCompare(right.id)
+                : result
+            return direction == .ascending
+                ? comparison == .orderedAscending
+                : comparison == .orderedDescending
+        }
+    }
+
+    private static func compare(_ left: Song, _ right: Song, by mode: SortMode) -> ComparisonResult {
+        switch mode {
+        case .dateAdded:
+            return compare(left.dateAdded, right.dateAdded)
+        case .dateModified:
+            return compare(left.dateModified, right.dateModified)
+        case .title:
+            return left.displayTitle.localizedStandardCompare(right.displayTitle)
+        case .artist:
+            let artistOrder = left.displayArtist.localizedStandardCompare(right.displayArtist)
+            return artistOrder == .orderedSame
+                ? left.displayTitle.localizedStandardCompare(right.displayTitle)
+                : artistOrder
+        case .album:
+            let albumOrder = left.displayAlbum.localizedStandardCompare(right.displayAlbum)
+            return albumOrder == .orderedSame ? compare(left.track, right.track) : albumOrder
+        case .duration:
+            return compare(left.duration, right.duration)
+        case .manual:
+            return .orderedSame
+        }
+    }
+
+    private static func compare<T: Comparable>(_ left: T, _ right: T) -> ComparisonResult {
+        if left < right { return .orderedAscending }
+        if left > right { return .orderedDescending }
+        return .orderedSame
     }
 }
 
@@ -99,10 +249,40 @@ struct AppSettings: Codable {
     var fadeOutSeconds: Double = 2
     var theme: ThemeMode = .dark
     var language: LanguageMode = .system
-    var sortMode: SortMode = .title
+    var sortMode: SortMode = .dateAdded
+    var sortDirection: SortDirection = .descending
+    var playlistSortMode: PlaylistListSortMode = .dateCreated
+    var playlistSortDirection: SortDirection = .descending
     var shuffle = false
     var repeatMode: RepeatMode = .off
     var volume: Float = 1
+
+    private enum CodingKeys: String, CodingKey {
+        case crossfadeEnabled, crossfadeSeconds, fadeInEnabled, fadeInSeconds, fadeOutEnabled, fadeOutSeconds
+        case theme, language, sortMode, sortDirection, playlistSortMode, playlistSortDirection
+        case shuffle, repeatMode, volume
+    }
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        crossfadeEnabled = try values.decodeIfPresent(Bool.self, forKey: .crossfadeEnabled) ?? false
+        crossfadeSeconds = try values.decodeIfPresent(Double.self, forKey: .crossfadeSeconds) ?? 4
+        fadeInEnabled = try values.decodeIfPresent(Bool.self, forKey: .fadeInEnabled) ?? false
+        fadeInSeconds = try values.decodeIfPresent(Double.self, forKey: .fadeInSeconds) ?? 2
+        fadeOutEnabled = try values.decodeIfPresent(Bool.self, forKey: .fadeOutEnabled) ?? false
+        fadeOutSeconds = try values.decodeIfPresent(Double.self, forKey: .fadeOutSeconds) ?? 2
+        theme = try values.decodeIfPresent(ThemeMode.self, forKey: .theme) ?? .dark
+        language = try values.decodeIfPresent(LanguageMode.self, forKey: .language) ?? .system
+        sortMode = try values.decodeIfPresent(SortMode.self, forKey: .sortMode) ?? .dateAdded
+        sortDirection = try values.decodeIfPresent(SortDirection.self, forKey: .sortDirection) ?? .descending
+        playlistSortMode = try values.decodeIfPresent(PlaylistListSortMode.self, forKey: .playlistSortMode) ?? .dateCreated
+        playlistSortDirection = try values.decodeIfPresent(SortDirection.self, forKey: .playlistSortDirection) ?? .descending
+        shuffle = try values.decodeIfPresent(Bool.self, forKey: .shuffle) ?? false
+        repeatMode = try values.decodeIfPresent(RepeatMode.self, forKey: .repeatMode) ?? .off
+        volume = try values.decodeIfPresent(Float.self, forKey: .volume) ?? 1
+    }
 }
 
 func L(_ key: String) -> String {

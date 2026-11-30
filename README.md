@@ -15,7 +15,8 @@ Bundle ID: `com.wiwyxuper.rixxmusic`. Sin suscripciones, compras, publicidad ni 
 - Importación desde Archivos (múltiples canciones y carpetas), detección de duplicados por SHA256 parcial + tamaño, lectura de metadatos y portadas, y guardado local dentro del contenedor de la app.
 - Editor de metadatos: nombre, artista, álbum, género, año, pista y portadas (Fotos o Archivos), con opción de aplicar la portada a todo el álbum.
 - Favoritos y playlists persistentes con portada personalizada, creación, renombrado, borrado, adición múltiple, reordenación y reproducción ordenada o aleatoria.
-- Menú: Canciones, Artistas, Álbumes, Carpetas, Playlists, Favoritos, Buscar y Ajustes. Ordenación por nombre, artista, álbum, duración y fecha de incorporación.
+- Navegación con `TabView` nativo de SwiftUI; Liquid Glass lo proporciona el sistema operativo en las versiones compatibles.
+- Menú: Canciones, Artistas, Álbumes, Carpetas, Playlists, Favoritos, Buscar y Ajustes. Orden persistente por fecha de alta/modificación, nombre, artista, álbum o duración, ascendente o descendente; orden manual dentro de cada playlist.
 - Buscador de canciones, artistas, álbumes y playlists.
 - Menú contextual por canción: editar, favorito, añadir a playlist, reproducir a continuación y eliminar.
 - Temas claro / oscuro / sistema, español / inglés / sistema, crossfade, fundidos, idioma, ordenación persistentes y volumen multimedia del sistema mediante `MPVolumeView`.

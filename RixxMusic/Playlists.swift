@@ -11,9 +11,11 @@ struct PlaylistListView: View {
     @State private var showingNew = false
     @State private var newName = ""
 
+    private var playlists: [Playlist] { store.sortedPlaylists() }
+
     var body: some View {
         List {
-            ForEach(store.library.playlists) { playlist in
+            ForEach(playlists) { playlist in
                 NavigationLink { PlaylistDetailView(playlistID: playlist.id) } label: {
                     HStack(spacing: 12) {
                         ArtworkView(playlist.artworkData).frame(width: 52, height: 52)
@@ -25,12 +27,21 @@ struct PlaylistListView: View {
                 }
             }
             .onDelete { indexSet in
-                for index in indexSet { store.deletePlaylist(id: store.library.playlists[index].id) }
+                let playlistIDs = indexSet.map { playlists[$0].id }
+                for id in playlistIDs { store.deletePlaylist(id: id) }
             }
         }
         .navigationTitle(L("playlists"))
         .toolbar {
-            Button { showingNew = true } label: { Image(systemName: "plus") }
+            ToolbarItemGroup(placement: .navigationBarTrailing) {
+                PlaylistSortMenu(mode: store.settings.playlistSortMode, direction: store.settings.playlistSortDirection) { mode, direction in
+                    store.updateSettings {
+                        $0.playlistSortMode = mode
+                        $0.playlistSortDirection = direction
+                    }
+                }
+                Button { showingNew = true } label: { Image(systemName: "plus") }
+            }
         }
         .alert(L("new_playlist"), isPresented: $showingNew) {
             TextField(L("playlist_name"), text: $newName)
@@ -51,6 +62,7 @@ struct PlaylistDetailView: View {
     let playlistID: String
     @State private var showingRename = false
     @State private var renameText = ""
+    @State private var editMode: EditMode = .inactive
     private enum Editor: String, Identifiable {
         case cover, songs
         var id: String { rawValue }
@@ -133,6 +145,7 @@ struct PlaylistDetailView: View {
                         }
                     }
                 }
+                .environment(\.editMode, $editMode)
                 .toolbar {
                     ToolbarItem(placement: .navigationBarTrailing) {
                         Menu {
@@ -149,10 +162,24 @@ struct PlaylistDetailView: View {
                             Image(systemName: "ellipsis")
                         }
                     }
+                    ToolbarItem(placement: .navigationBarTrailing) {
+                        SongSortMenu(mode: playlist.sortMode, direction: playlist.sortDirection, includesManual: true) { mode, direction in
+                            store.setPlaylistSort(id: playlist.id, mode: mode, direction: direction)
+                            editMode = mode == .manual ? .active : .inactive
+                        }
+                    }
+                    if playlist.sortMode == .manual {
+                        ToolbarItem(placement: .navigationBarTrailing) {
+                            EditButton()
+                        }
+                    }
                 }
             } else { Text(L("no_results")) }
         }
         .navigationTitle(L("playlists"))
+        .onAppear {
+            if playlist?.sortMode == .manual { editMode = .active }
+        }
         .alert(L("rename"), isPresented: $showingRename) {
             TextField(L("playlist_name"), text: $renameText)
             Button(L("cancel"), role: .cancel) {}
@@ -182,11 +209,12 @@ struct PlaylistPickerView: View {
     @State private var newName = ""
     @State private var showingNew = false
     @State private var message = ""
+    private var playlists: [Playlist] { store.sortedPlaylists() }
 
     var body: some View {
         NavigationView {
             List {
-                ForEach(store.library.playlists) { playlist in
+                ForEach(playlists) { playlist in
                     Button {
                         let count = store.add(songIDs: songIDs, toPlaylist: playlist.id)
                         if count > 0 {

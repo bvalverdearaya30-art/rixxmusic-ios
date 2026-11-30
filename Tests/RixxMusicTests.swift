@@ -3,12 +3,15 @@ import Foundation
 @testable import RixxMusic
 
 final class RixxMusicTests: XCTestCase {
-    private func makeSong(fileName: String = "sample.mp3") -> Song {
-        Song(id: "test-1", title: "Prueba", artist: "Artista", album: "Álbum",
+    private func makeSong(fileName: String = "sample.mp3", id: String = "test-1",
+                          title: String = "Prueba", artist: String = "Artista",
+                          dateAdded: Double = 0, dateModified: Double? = nil) -> Song {
+        Song(id: id, title: title, artist: artist, album: "Álbum",
              genre: "Pop", year: "2024", track: 3,
              artworkData: Data([0xff, 0xd8, 0xff, 0xd9]),
              fileName: fileName, folder: "Pruebas", duration: 12,
-             dateAdded: 0, originalName: fileName, fileHash: "hash")
+             dateAdded: dateAdded, dateModified: dateModified,
+             originalName: fileName, fileHash: "hash")
     }
 
     private func tempDirectory() throws -> URL {
@@ -72,6 +75,58 @@ final class RixxMusicTests: XCTestCase {
         let decoded = try JSONDecoder().decode(Playlist.self, from: encoded)
         XCTAssertEqual(decoded.songIDs, ids)
         XCTAssertLessThan(encoded.count, 200_000)
+    }
+
+    func testSongSortModesAndDirections() {
+        let songs = [
+            makeSong(id: "a", title: "Beta", artist: "Zeta", dateAdded: 2, dateModified: 3),
+            makeSong(id: "b", title: "Alpha", artist: "Alfa", dateAdded: 1, dateModified: 5),
+            makeSong(id: "c", title: "Gamma", artist: "Alfa", dateAdded: 3, dateModified: 1)
+        ]
+
+        XCTAssertEqual(SongSorter.sorted(songs, by: .dateAdded, direction: .descending).map(\.id), ["c", "a", "b"])
+        XCTAssertEqual(SongSorter.sorted(songs, by: .dateAdded, direction: .ascending).map(\.id), ["b", "a", "c"])
+        XCTAssertEqual(SongSorter.sorted(songs, by: .dateModified, direction: .descending).map(\.id), ["b", "a", "c"])
+        XCTAssertEqual(SongSorter.sorted(songs, by: .title, direction: .ascending).map(\.id), ["b", "a", "c"])
+        XCTAssertEqual(SongSorter.sorted(songs, by: .artist, direction: .ascending).map(\.id), ["b", "c", "a"])
+        XCTAssertEqual(SongSorter.sorted(songs, by: .manual, direction: .descending).map(\.id), ["a", "b", "c"])
+    }
+
+    func testSortPreferencesAndDatesDecodeLegacyData() throws {
+        let legacySettings = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"sortMode":"title"}"#.utf8))
+        XCTAssertEqual(legacySettings.sortMode, .title)
+        XCTAssertEqual(legacySettings.sortDirection, .descending)
+        XCTAssertEqual(AppSettings().sortMode, .dateAdded)
+
+        let legacyPlaylistData = Data(#"{"id":"list","name":"Prueba","songIDs":[],"dateCreated":12}"#.utf8)
+        let legacyPlaylist = try JSONDecoder().decode(Playlist.self, from: legacyPlaylistData)
+        XCTAssertEqual(legacyPlaylist.dateModified, 12)
+        XCTAssertEqual(legacyPlaylist.sortMode, .dateAdded)
+
+        var settings = AppSettings()
+        settings.sortMode = .artist
+        settings.sortDirection = .ascending
+        settings.playlistSortMode = .name
+        settings.playlistSortDirection = .ascending
+        let restoredSettings = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings))
+        XCTAssertEqual(restoredSettings.sortMode, .artist)
+        XCTAssertEqual(restoredSettings.sortDirection, .ascending)
+        XCTAssertEqual(restoredSettings.playlistSortMode, .name)
+        XCTAssertEqual(restoredSettings.playlistSortDirection, .ascending)
+
+        var oldSongJSON = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: JSONEncoder().encode(makeSong(dateAdded: 12, dateModified: 20))) as? [String: Any]
+        )
+        oldSongJSON.removeValue(forKey: "dateModified")
+        let oldSongData = try JSONSerialization.data(withJSONObject: oldSongJSON)
+        let oldSong = try JSONDecoder().decode(Song.self, from: oldSongData)
+        XCTAssertEqual(oldSong.dateModified, oldSong.dateAdded)
+
+        let manualPlaylist = Playlist(id: "manual", name: "Manual", artworkData: nil, songIDs: ["a"],
+                                      dateCreated: 0, sortMode: .manual, sortDirection: .ascending)
+        let decodedManualPlaylist = try JSONDecoder().decode(Playlist.self, from: JSONEncoder().encode(manualPlaylist))
+        XCTAssertEqual(decodedManualPlaylist.sortMode, .manual)
+        XCTAssertEqual(decodedManualPlaylist.sortDirection, .ascending)
     }
 
     func testBackupRoundTrip() throws {

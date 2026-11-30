@@ -62,8 +62,27 @@ struct SettingsView: View {
                 Picker(L("language"), selection: enumBinding(\.language, default: .system)) {
                     ForEach(LanguageMode.allCases) { Text($0.label).tag($0) }
                 }
-                Picker(L("sort_by"), selection: enumBinding(\.sortMode, default: .title)) {
-                    ForEach(SortMode.allCases) { Text($0.label).tag($0) }
+                Picker(L("sort_by"), selection: Binding(get: { store.settings.sortMode }, set: { mode in
+                    store.updateSettings {
+                        $0.sortMode = mode
+                        $0.sortDirection = [.title, .artist, .album].contains(mode) ? .ascending : .descending
+                    }
+                })) {
+                    ForEach(SortMode.libraryOptions) { Text($0.label).tag($0) }
+                }
+                Picker(L("sort_direction"), selection: enumBinding(\.sortDirection, default: .descending)) {
+                    ForEach(SortDirection.allCases) { Text($0.label).tag($0) }
+                }
+                Picker(L("sort_playlists_by"), selection: Binding(get: { store.settings.playlistSortMode }, set: { mode in
+                    store.updateSettings {
+                        $0.playlistSortMode = mode
+                        $0.playlistSortDirection = mode == .name ? .ascending : .descending
+                    }
+                })) {
+                    ForEach(PlaylistListSortMode.allCases) { Text($0.label).tag($0) }
+                }
+                Picker(L("sort_direction"), selection: enumBinding(\.playlistSortDirection, default: .descending)) {
+                    ForEach(SortDirection.allCases) { Text($0.label).tag($0) }
                 }
             }
 
@@ -78,7 +97,7 @@ struct SettingsView: View {
 
             Section(L("storage")) {
                 Text(storageText).font(.caption)
-                Text("\(L("version")) 1.0.5").font(.caption).foregroundColor(.secondary)
+                Text("\(L("version")) 1.0.8").font(.caption).foregroundColor(.secondary)
             }
         }
         .navigationTitle(L("settings"))

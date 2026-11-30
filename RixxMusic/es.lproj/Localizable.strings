@@ -17,6 +17,16 @@
 "sort_album" = "Álbum";
 "sort_duration" = "Duración";
 "sort_date_added" = "Fecha de incorporación";
+"sort_recently_added" = "Agregadas recientemente";
+"sort_last_modified" = "Últimas modificadas";
+"sort_oldest_first" = "Más antiguas primero";
+"sort_manual" = "Orden manual";
+"sort_ascending" = "Ascendente";
+"sort_descending" = "Descendente";
+"sort_recent_playlists" = "Creadas recientemente";
+"sort_oldest_playlists" = "Más antiguas primero";
+"sort_playlist_name" = "Nombre de playlist";
+"sort_playlists_by" = "Ordenar playlists por";
 "import" = "Importar";
 "import_music" = "Importar música";
 "import_folder" = "Importar carpeta";

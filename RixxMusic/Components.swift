@@ -173,6 +173,141 @@ struct SongRow: View {
     }
 }
 
+struct SongSortMenu: View {
+    let mode: SortMode
+    let direction: SortDirection
+    var includesManual = false
+    let onChange: (SortMode, SortDirection) -> Void
+
+    var body: some View {
+        Menu {
+            Section {
+                option(L("sort_recently_added"), selected: mode == .dateAdded && direction == .descending) {
+                    onChange(.dateAdded, .descending)
+                }
+                option(L("sort_last_modified"), selected: mode == .dateModified && direction == .descending) {
+                    onChange(.dateModified, .descending)
+                }
+                option(L("sort_oldest_first"), selected: mode == .dateAdded && direction == .ascending) {
+                    onChange(.dateAdded, .ascending)
+                }
+                option(L("sort_title"), selected: mode == .title && direction == .ascending) {
+                    onChange(.title, .ascending)
+                }
+                option(L("sort_artist"), selected: mode == .artist && direction == .ascending) {
+                    onChange(.artist, .ascending)
+                }
+                option(L("sort_album"), selected: mode == .album && direction == .ascending) {
+                    onChange(.album, .ascending)
+                }
+                option(L("sort_duration"), selected: mode == .duration && direction == .descending) {
+                    onChange(.duration, .descending)
+                }
+                if includesManual {
+                    option(L("sort_manual"), selected: mode == .manual) {
+                        onChange(.manual, .ascending)
+                    }
+                }
+            } header: {
+                Text(L("sort_by"))
+            }
+            if mode != .manual {
+                Menu {
+                    directionOption(.ascending)
+                    directionOption(.descending)
+                } label: {
+                    Text(L("sort_direction"))
+                }
+            }
+        } label: {
+            Image(systemName: "arrow.up.arrow.down")
+                .foregroundColor(.petalPink)
+        }
+        .accessibilityLabel(Text(L("sort_by")))
+    }
+
+    private func option(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                Text(title)
+                Spacer()
+                if selected { Image(systemName: "checkmark") }
+            }
+        }
+    }
+
+    private func directionOption(_ value: SortDirection) -> some View {
+        Button {
+            onChange(mode, value)
+        } label: {
+            HStack {
+                Text(value.label)
+                Spacer()
+                if direction == value { Image(systemName: "checkmark") }
+            }
+        }
+    }
+}
+
+struct PlaylistSortMenu: View {
+    let mode: PlaylistListSortMode
+    let direction: SortDirection
+    let onChange: (PlaylistListSortMode, SortDirection) -> Void
+
+    var body: some View {
+        Menu {
+            Section {
+                option(L("sort_recent_playlists"), selected: mode == .dateCreated && direction == .descending) {
+                    onChange(.dateCreated, .descending)
+                }
+                option(L("sort_last_modified"), selected: mode == .dateModified && direction == .descending) {
+                    onChange(.dateModified, .descending)
+                }
+                option(L("sort_oldest_playlists"), selected: mode == .dateCreated && direction == .ascending) {
+                    onChange(.dateCreated, .ascending)
+                }
+                option(L("sort_playlist_name"), selected: mode == .name && direction == .ascending) {
+                    onChange(.name, .ascending)
+                }
+            } header: {
+                Text(L("sort_by"))
+            }
+            Menu {
+                directionOption(.ascending)
+                directionOption(.descending)
+            } label: {
+                Text(L("sort_direction"))
+            }
+        } label: {
+            Image(systemName: "arrow.up.arrow.down")
+                .foregroundColor(.petalPink)
+        }
+        .accessibilityLabel(Text(L("sort_by")))
+    }
+
+    private func option(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                Text(title)
+                Spacer()
+                if selected { Image(systemName: "checkmark") }
+            }
+        }
+    }
+
+    private func directionOption(_ value: SortDirection) -> some View {
+        Button {
+            onChange(mode, value)
+        } label: {
+            HStack {
+                Text(value.label)
+                Spacer()
+                if direction == value { Image(systemName: "checkmark") }
+            }
+        }
+    }
+}
+
 struct PhotoPicker: UIViewControllerRepresentable {
     @Binding var imageData: Data?
     @Environment(\.presentationMode) private var presentation

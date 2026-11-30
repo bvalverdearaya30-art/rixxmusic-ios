@@ -1,7 +1,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-enum RootTab: String, CaseIterable, Identifiable {
+enum RootTab: String, CaseIterable, Identifiable, Hashable {
     case playlists, favorites, library, albums, settings
     var id: String { rawValue }
     var title: String {
@@ -30,38 +30,51 @@ struct ContentView: View {
     @State private var selectedTab: RootTab = .library
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            currentScreen
-                .safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: player.currentSong == nil ? 104 : 168) }
-
-            VStack(spacing: 10) {
-                if player.currentSong != nil {
-                    MiniPlayer()
-                        .padding(.horizontal, 10)
-                }
-                LiquidTabBar(selectedTab: $selectedTab)
-                    .padding(.horizontal, 10)
-            }
-            .padding(.bottom, 8)
+        TabView(selection: $selectedTab) {
+            tabContent(for: .playlists)
+                .tabItem { Label(RootTab.playlists.title, systemImage: RootTab.playlists.icon) }
+                .tag(RootTab.playlists)
+            tabContent(for: .favorites)
+                .tabItem { Label(RootTab.favorites.title, systemImage: RootTab.favorites.icon) }
+                .tag(RootTab.favorites)
+            tabContent(for: .library)
+                .tabItem { Label(RootTab.library.title, systemImage: RootTab.library.icon) }
+                .tag(RootTab.library)
+            tabContent(for: .albums)
+                .tabItem { Label(RootTab.albums.title, systemImage: RootTab.albums.icon) }
+                .tag(RootTab.albums)
+            tabContent(for: .settings)
+                .tabItem { Label(RootTab.settings.title, systemImage: RootTab.settings.icon) }
+                .tag(RootTab.settings)
         }
+        .tint(.petalPink)
         .fullScreenCover(isPresented: $player.showFullPlayer) { FullPlayerView() }
         .preferredColorScheme(colorScheme)
         .background(Color.clear)
     }
 
     @ViewBuilder
-    private var currentScreen: some View {
-        switch selectedTab {
-        case .playlists:
-            RootScreen(title: "Listas") { PlaylistListView() }
-        case .favorites:
-            RootScreen(title: L("favorites")) { FavoritesView() }
-        case .library:
-            LibraryHomeView()
-        case .albums:
-            RootScreen(title: L("albums")) { GroupedListView(title: L("albums"), groups: albumGroups) }
-        case .settings:
-            RootScreen(title: L("settings")) { SettingsView() }
+    private func tabContent(for tab: RootTab) -> some View {
+        Group {
+            switch tab {
+            case .playlists:
+                RootScreen(title: "Listas") { PlaylistListView() }
+            case .favorites:
+                RootScreen(title: L("favorites")) { FavoritesView() }
+            case .library:
+                LibraryHomeView()
+            case .albums:
+                RootScreen(title: L("albums")) { GroupedListView(title: L("albums"), groups: albumGroups) }
+            case .settings:
+                RootScreen(title: L("settings")) { SettingsView() }
+            }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if player.currentSong != nil {
+                MiniPlayer()
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
+            }
         }
     }
 
@@ -78,9 +91,9 @@ struct ContentView: View {
     }
 
     private func grouped(_ key: (Song) -> String) -> [(String, [Song])] {
-        let dict = Dictionary(grouping: store.library.songs, by: key)
+        let dict = Dictionary(grouping: store.sortedSongs(), by: key)
         return dict.keys.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
-            .map { ($0, store.sortedSongs(dict[$0] ?? [])) }
+            .map { ($0, dict[$0] ?? []) }
     }
 }
 
@@ -181,6 +194,12 @@ struct LibraryHomeView: View {
             .navigationTitle("RixxMusic")
             .toolbar {
                 ToolbarItemGroup(placement: .navigationBarTrailing) {
+                    SongSortMenu(mode: store.settings.sortMode, direction: store.settings.sortDirection) { mode, direction in
+                        store.updateSettings {
+                            $0.sortMode = mode
+                            $0.sortDirection = direction
+                        }
+                    }
                     NavigationLink { SearchView() } label: { Image(systemName: "magnifyingglass") }
                     Button { showingImporter = true } label: { if store.isImporting { ProgressView() } else { Image(systemName: "plus.circle.fill") } }.disabled(store.isImporting)
                 }
@@ -227,9 +246,9 @@ struct LibraryHomeView: View {
     }
 
     private func grouped(_ key: (Song) -> String) -> [(String, [Song])] {
-        let dict = Dictionary(grouping: store.library.songs, by: key)
+        let dict = Dictionary(grouping: store.sortedSongs(), by: key)
         return dict.keys.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
-            .map { ($0, store.sortedSongs(dict[$0] ?? [])) }
+            .map { ($0, dict[$0] ?? []) }
     }
 }
 
@@ -257,109 +276,8 @@ struct LibrarySectionRow: View {
     }
 }
 
-struct LiquidTabBar: View {
-    @Binding var selectedTab: RootTab
-    @State private var dragPosition: CGFloat?
-    @State private var barWidth: CGFloat = 0
-    private let spacing: CGFloat = 8
-    private var tabs: [RootTab] { RootTab.allCases }
-    private var selectedIndex: Int { tabs.firstIndex(of: selectedTab) ?? 0 }
-
-    var body: some View {
-        HStack(spacing: spacing) {
-            ForEach(tabs) { tab in
-                Button {
-                    withAnimation(.spring(response: 0.32, dampingFraction: 0.76)) {
-                        selectedTab = tab
-                    }
-                } label: {
-                    VStack(spacing: 6) {
-                        Image(systemName: tab.icon)
-                            .font(.system(size: 20, weight: .semibold))
-                        Text(tab.title)
-                            .font(.caption.weight(.semibold))
-                            .lineLimit(1)
-                    }
-                    .foregroundColor(selectedTab == tab ? .petalPink : .primary)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 10)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .background {
-            GeometryReader { geometry in
-                let width = geometry.size.width
-                let itemWidth = max(1, (width - spacing * CGFloat(tabs.count - 1)) / CGFloat(tabs.count))
-                let stride = itemWidth + spacing
-                let center = dragPosition ?? (CGFloat(selectedIndex) * stride + itemWidth / 2)
-                let clamped = min(width - itemWidth / 2, max(itemWidth / 2, center))
-                selectionGlass
-                    .frame(width: itemWidth, height: geometry.size.height)
-                    .scaleEffect(x: dragPosition == nil ? 1 : 1.10, y: dragPosition == nil ? 1 : 1.08)
-                    .position(x: clamped, y: geometry.size.height / 2)
-                    .allowsHitTesting(false)
-            }
-        }
-        .background {
-            GeometryReader { geometry in
-                Color.clear
-                    .onAppear { barWidth = geometry.size.width }
-                    .onChange(of: geometry.size.width) { barWidth = $0 }
-            }
-        }
-        .contentShape(Rectangle())
-        .simultaneousGesture(DragGesture(minimumDistance: 10, coordinateSpace: .local)
-            .onChanged { value in
-                guard barWidth > 0, abs(value.translation.width) >= abs(value.translation.height) || dragPosition != nil else { return }
-                let itemWidth = max(1, (barWidth - spacing * CGFloat(tabs.count - 1)) / CGFloat(tabs.count))
-                let x = min(barWidth - itemWidth / 2, max(itemWidth / 2, value.location.x))
-                withAnimation(.interactiveSpring(response: 0.18, dampingFraction: 0.82)) { dragPosition = x }
-            }
-            .onEnded { value in
-                guard dragPosition != nil, barWidth > 0 else { return }
-                let itemWidth = max(1, (barWidth - spacing * CGFloat(tabs.count - 1)) / CGFloat(tabs.count))
-                let index = Int(((value.location.x - itemWidth / 2) / (itemWidth + spacing)).rounded())
-                withAnimation(.spring(response: 0.34, dampingFraction: 0.76)) {
-                    selectedTab = tabs[min(tabs.count - 1, max(0, index))]
-                    dragPosition = nil
-                }
-            })
-        .padding(.horizontal, 10)
-        .padding(.vertical, 10)
-        .background { RoundedRectangle(cornerRadius: 28, style: .continuous).fill(.ultraThinMaterial).opacity(0.72) }
-        .overlay(
-            RoundedRectangle(cornerRadius: 28, style: .continuous)
-                .stroke(Color.white.opacity(0.08), lineWidth: 1)
-                .allowsHitTesting(false)
-        )
-        .shadow(color: .black.opacity(0.18), radius: 12, y: 6)
-    }
-
-    @ViewBuilder
-    private var selectionGlass: some View {
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {
-            Color.clear
-                .glassEffect(.regular.interactive(), in: .capsule)
-        } else {
-            fallbackGlass
-        }
-        #else
-        fallbackGlass
-        #endif
-    }
-
-    private var fallbackGlass: some View {
-        Capsule(style: .continuous)
-            .fill(.ultraThinMaterial)
-            .overlay(Capsule().fill(Color.white.opacity(dragPosition == nil ? 0.08 : 0.16)))
-            .overlay(Capsule().strokeBorder(Color.white.opacity(dragPosition == nil ? 0.12 : 0.28), lineWidth: 1))
-    }
-}
-
 struct SongListView: View {
+    @EnvironmentObject var store: LibraryStore
     let songs: [Song]
     let title: String
     @State private var query = ""
@@ -370,9 +288,10 @@ struct SongListView: View {
     @State private var playlistRequest: PlaylistAddRequest?
 
     private var filteredSongs: [Song] {
+        let ordered = store.sortedSongs(songs)
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { return songs }
-        return songs.filter { song in
+        guard !q.isEmpty else { return ordered }
+        return ordered.filter { song in
             [song.displayTitle, song.displayArtist, song.displayAlbum].contains { $0.localizedStandardContains(q) }
         }
     }
@@ -443,6 +362,12 @@ struct SongListView: View {
                     if selecting { endSelection() } else { selecting = true }
                 } label: { Text(L(selecting ? "cancel" : "select_multiple_songs")) }
                     .foregroundColor(.petalPink).disabled(songs.isEmpty && !selecting)
+                SongSortMenu(mode: store.settings.sortMode, direction: store.settings.sortDirection) { mode, direction in
+                    store.updateSettings {
+                        $0.sortMode = mode
+                        $0.sortDirection = direction
+                    }
+                }
                 Button {
                     showingSearch.toggle()
                     if showingSearch { searchFocused = true } else { query = ""; searchFocused = false }
@@ -517,7 +442,7 @@ struct FavoritesView: View {
     @EnvironmentObject var store: LibraryStore
     private var songs: [Song] {
         let ids = Set(store.library.favoriteIDs)
-        return store.sortedSongs(store.library.songs.filter { ids.contains($0.id) })
+        return store.sortedSongs().filter { ids.contains($0.id) }
     }
     var body: some View {
         SongListView(songs: songs, title: L("favorites"))
@@ -531,10 +456,10 @@ struct SearchView: View {
     private var matchedSongs: [Song] {
         let q = query.lowercased()
         guard !q.isEmpty else { return [] }
-        return store.sortedSongs(store.library.songs.filter {
+        return store.sortedSongs().filter {
             $0.displayTitle.lowercased().contains(q) || $0.displayArtist.lowercased().contains(q) ||
             $0.displayAlbum.lowercased().contains(q) || $0.genre.lowercased().contains(q)
-        })
+        }
     }
 
     private var matchedArtists: [String] {
@@ -549,7 +474,7 @@ struct SearchView: View {
 
     private var matchedPlaylists: [Playlist] {
         let q = query.lowercased()
-        return store.library.playlists.filter { $0.name.lowercased().contains(q) }
+        return store.sortedPlaylists().filter { $0.name.lowercased().contains(q) }
     }
 
     var body: some View {

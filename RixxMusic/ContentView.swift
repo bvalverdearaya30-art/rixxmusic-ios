@@ -64,7 +64,7 @@ struct ContentView: View {
             case .library:
                 LibraryHomeView()
             case .albums:
-                RootScreen(title: L("albums")) { GroupedListView(title: L("albums"), groups: albumGroups) }
+                RootScreen(title: L("albums")) { AlbumLibraryView() }
             case .settings:
                 RootScreen(title: L("settings")) { SettingsView() }
             }
@@ -84,10 +84,6 @@ struct ContentView: View {
         case .dark: return .dark
         case .system: return nil
         }
-    }
-
-    private var albumGroups: [(String, [Song])] {
-        grouped { $0.displayAlbum }
     }
 
     private func grouped(_ key: (Song) -> String) -> [(String, [Song])] {
@@ -166,7 +162,7 @@ struct LibraryHomeView: View {
                     }
 
                     NavigationLink {
-                        GroupedListView(title: L("albums"), groups: albumGroups)
+                        AlbumLibraryView()
                     } label: {
                         LibrarySectionRow(icon: "square.stack.fill", title: "Álbumes")
                     }
@@ -231,10 +227,6 @@ struct LibraryHomeView: View {
         grouped { $0.displayArtist }
     }
 
-    private var albumGroups: [(String, [Song])] {
-        grouped { $0.displayAlbum }
-    }
-
     private var albumArtistGroups: [(String, [Song])] {
         grouped { (song: Song) in
             song.extraMetadata?["albumArtist"] ?? song.displayArtist
@@ -249,6 +241,118 @@ struct LibraryHomeView: View {
         let dict = Dictionary(grouping: store.sortedSongs(), by: key)
         return dict.keys.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
             .map { ($0, dict[$0] ?? []) }
+    }
+}
+
+struct AlbumLibraryView: View {
+    @EnvironmentObject private var store: LibraryStore
+    @State private var query = ""
+    @State private var showingSearch = false
+    @FocusState private var searchFocused: Bool
+
+    private var albums: [AlbumGroup] {
+        let allAlbums = store.albumGroups()
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !term.isEmpty else { return allAlbums }
+        return allAlbums.filter {
+            $0.title.localizedStandardContains(term) || $0.artist.localizedStandardContains(term)
+        }
+    }
+
+    var body: some View {
+        List {
+            if showingSearch {
+                HStack {
+                    Image(systemName: "magnifyingglass").foregroundColor(.petalPink)
+                    TextField(L("search_albums"), text: $query).focused($searchFocused)
+                    if !query.isEmpty {
+                        Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
+                            .buttonStyle(.borderless)
+                    }
+                }
+            }
+            if albums.isEmpty {
+                Text(L(query.isEmpty ? "no_songs" : "no_results")).foregroundColor(.secondary)
+            }
+            ForEach(albums) { album in
+                NavigationLink {
+                    AlbumDetailView(album: album)
+                } label: {
+                    HStack(spacing: 12) {
+                        ArtworkView(album.songs.first?.artworkData).frame(width: 56, height: 56)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(album.title).font(.body.weight(.medium)).lineLimit(1)
+                            Text(album.artist).font(.caption).foregroundColor(.secondary).lineLimit(1)
+                            Text("\(album.songs.count) \(L("songs"))").font(.caption2).foregroundColor(.secondary)
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+            }
+        }
+        .navigationTitle(L("albums"))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button {
+                    showingSearch.toggle()
+                    if showingSearch { searchFocused = true } else { query = ""; searchFocused = false }
+                } label: {
+                    Image(systemName: showingSearch ? "xmark" : "magnifyingglass").foregroundColor(.petalPink)
+                }
+                .accessibilityLabel(Text(L("search_albums")))
+            }
+        }
+    }
+}
+
+private struct AlbumDetailView: View {
+    @EnvironmentObject private var player: AudioEngine
+    let album: AlbumGroup
+
+    private var songs: [Song] { album.songs }
+
+    var body: some View {
+        List {
+            Section {
+                HStack(spacing: 14) {
+                    ArtworkView(songs.first?.artworkData, cornerRadius: 12).frame(width: 92, height: 92)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(album.title).font(.title3.weight(.bold))
+                        Text(album.artist).font(.caption).foregroundColor(.secondary)
+                        Text("\(songs.count) \(L("songs"))").font(.caption).foregroundColor(.secondary)
+                        HStack(spacing: 14) {
+                            Button {
+                                if let first = songs.first { play(first) }
+                            } label: {
+                                Label(L("play"), systemImage: "play.fill").font(.caption)
+                            }
+                            Button {
+                                guard let first = songs.randomElement() else { return }
+                                let order = AlbumOrganizer.playbackOrder(startingAt: first, in: songs, shuffled: true)
+                                player.play(song: first, context: order, name: album.title)
+                            } label: {
+                                Label(L("shuffle"), systemImage: "shuffle").font(.caption)
+                            }
+                        }
+                        .buttonStyle(.borderless)
+                        .foregroundColor(.petalPink)
+                    }
+                }
+            }
+            Section {
+                ForEach(songs) { song in
+                    SongRow(song: song, context: songs, onPlay: { play($0) })
+                }
+            }
+        }
+        .navigationTitle(album.title)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func play(_ song: Song) {
+        let order = AlbumOrganizer.playbackOrder(startingAt: song, in: songs, shuffled: player.shuffle)
+        player.play(song: song, context: order, name: album.title)
     }
 }
 

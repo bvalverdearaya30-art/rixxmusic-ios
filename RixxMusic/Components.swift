@@ -135,12 +135,16 @@ struct SongRow: View {
     @EnvironmentObject var player: AudioEngine
     let song: Song
     let context: [Song]
+    var onPlay: ((Song) -> Void)? = nil
     @State private var editing = false
     @State private var playlistRequest: PlaylistAddRequest?
 
     var body: some View {
         HStack(spacing: 12) {
-            Button { player.play(song: song, context: context) } label: {
+            Button {
+                if let onPlay { onPlay(song) }
+                else { player.play(song: song, context: context) }
+            } label: {
                 HStack(spacing: 12) {
                     ArtworkView(song.artworkData).frame(width: 48, height: 48)
                     VStack(alignment: .leading, spacing: 3) {

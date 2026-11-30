@@ -21,6 +21,12 @@ struct Song: Codable, Identifiable, Hashable {
     var displayTitle: String { title.isEmpty ? originalName : title }
     var displayArtist: String { artist.isEmpty ? L("unknown_artist") : artist }
     var displayAlbum: String { album.isEmpty ? L("unknown_album") : album }
+    var discNumber: Int {
+        guard let raw = extraMetadata?["disc"] ?? extraMetadata?["TPOS"] ?? extraMetadata?["disk"],
+              let value = Int((raw.split(separator: "/").first ?? "").trimmingCharacters(in: .whitespaces)),
+              value > 0 else { return 1 }
+        return value
+    }
 
     func fileURL(_ musicDirectory: URL) -> URL { musicDirectory.appendingPathComponent(fileName) }
 
@@ -69,6 +75,77 @@ struct Song: Codable, Identifiable, Hashable {
         originalName = try values.decode(String.self, forKey: .originalName)
         fileHash = try values.decode(String.self, forKey: .fileHash)
         extraMetadata = try values.decodeIfPresent([String: String].self, forKey: .extraMetadata)
+    }
+}
+
+struct AlbumGroup: Identifiable {
+    let id: String
+    let title: String
+    let artist: String
+    let songs: [Song]
+}
+
+enum AlbumOrganizer {
+    private struct Key: Hashable {
+        let album: String
+        let artist: String
+    }
+
+    static func groups(from songs: [Song]) -> [AlbumGroup] {
+        let groupedSongs = Dictionary(grouping: songs, by: key(for:))
+        return groupedSongs.map { entry in
+            let key = entry.key
+            let groupSongs = entry.value
+            let orderedSongs = sortedSongs(groupSongs)
+            let representative = groupSongs[0]
+            let artist = albumArtist(for: representative)
+            return AlbumGroup(
+                id: "\(key.artist.count):\(key.artist)\(key.album)",
+                title: representative.displayAlbum,
+                artist: artist,
+                songs: orderedSongs
+            )
+        }
+        .sorted {
+            let titleOrder = $0.title.localizedStandardCompare($1.title)
+            return titleOrder == .orderedSame
+                ? $0.artist.localizedStandardCompare($1.artist) == .orderedAscending
+                : titleOrder == .orderedAscending
+        }
+    }
+
+    static func sortedSongs(_ songs: [Song]) -> [Song] {
+        songs.sorted { left, right in
+            if left.discNumber != right.discNumber { return left.discNumber < right.discNumber }
+            let leftTrack = left.track > 0 ? left.track : Int.max
+            let rightTrack = right.track > 0 ? right.track : Int.max
+            if leftTrack != rightTrack { return leftTrack < rightTrack }
+            let titleOrder = left.displayTitle.localizedStandardCompare(right.displayTitle)
+            return titleOrder == .orderedSame ? left.id < right.id : titleOrder == .orderedAscending
+        }
+    }
+
+    static func playbackOrder(startingAt song: Song, in albumSongs: [Song], shuffled: Bool) -> [Song] {
+        guard albumSongs.contains(where: { $0.id == song.id }) else { return albumSongs }
+        guard shuffled else { return albumSongs }
+        return [song] + albumSongs.filter { $0.id != song.id }.shuffled()
+    }
+
+    private static func key(for song: Song) -> Key {
+        Key(
+            album: normalized(song.displayAlbum),
+            artist: normalized(albumArtist(for: song))
+        )
+    }
+
+    private static func albumArtist(for song: Song) -> String {
+        let albumArtist = song.extraMetadata?["albumArtist"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return albumArtist.isEmpty ? song.displayArtist : albumArtist
+    }
+
+    private static func normalized(_ value: String) -> String {
+        value.trimmingCharacters(in: .whitespacesAndNewlines)
+            .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
     }
 }
 

@@ -19,6 +19,7 @@ final class LibraryStore: ObservableObject {
                     sortedSubsetCache = nil
                     playlistSongCache.removeAll()
                     songIndex = nil
+                    albumGroupsCache = nil
                 }
         }
     }
@@ -35,6 +36,7 @@ final class LibraryStore: ObservableObject {
     private var sortedSubsetCache: (ids: [String], mode: SortMode, direction: SortDirection, songs: [Song])?
     private var playlistSongCache: [String: (SortMode, SortDirection, [Song])] = [:]
     private var songIndex: [String: Song]?
+    private var albumGroupsCache: [AlbumGroup]?
     private var updatingReferencesOnly = false
     private let libraryWriteQueue = DispatchQueue(label: "com.rixxmusic.library.persistence", qos: .utility)
     private var pendingFavoriteSave: DispatchWorkItem?
@@ -408,12 +410,20 @@ final class LibraryStore: ObservableObject {
         return sorted
     }
 
+    func albumGroups() -> [AlbumGroup] {
+        if let albumGroupsCache { return albumGroupsCache }
+        let groups = AlbumOrganizer.groups(from: library.songs)
+        albumGroupsCache = groups
+        return groups
+    }
+
     // MARK: - ajustes y respaldo
 
     func updateSettings(_ body: (inout AppSettings) -> Void) {
         body(&settings)
         sortedCache = nil
         sortedSubsetCache = nil
+        albumGroupsCache = nil
         saveSettings()
     }
 

@@ -22,12 +22,18 @@ enum MetadataReader {
         for item in asset.commonMetadata {
             let key = (item.identifier?.rawValue ?? "").lowercased()
             let value = item.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            if key.contains("title"), result.title.isEmpty { result.title = value }
+            if key == "aart" || key.contains("albumartist") || key.contains("album artist") {
+                if !value.isEmpty { result.extra["albumArtist"] = value }
+            }
+            else if key.contains("title"), result.title.isEmpty { result.title = value }
             else if key.contains("artist"), result.artist.isEmpty { result.artist = value }
             else if key.contains("album"), result.album.isEmpty { result.album = value }
             else if key.contains("genre"), result.genre.isEmpty { result.genre = value }
             else if (key.contains("year") || key.contains("date")), result.year.isEmpty { result.year = value }
-            else if key.contains("track"), result.track == 0 { result.track = Int(value) ?? 0 }
+            else if key.contains("track"), result.track == 0 {
+                result.track = Int(value.split(separator: "/").first ?? "") ?? 0
+            }
+            else if key.contains("disc") || key.contains("disk"), !value.isEmpty { result.extra["disc"] = value }
 
             if key.contains("artwork") {
                 if let data = item.dataValue { result.artwork = data }
@@ -40,15 +46,28 @@ enum MetadataReader {
             let value = item.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             if (key == "©gen" || key.contains("genre")), result.genre.isEmpty { result.genre = value }
             if (key == "©day" || key.contains("year") || key.contains("date")), result.year.isEmpty { result.year = value }
+            if key == "aart" || key.contains("albumartist") || key.contains("album artist"), !value.isEmpty {
+                result.extra["albumArtist"] = value
+            }
             if (key == "trkn" || key.contains("track")), result.track == 0 {
                 if let data = item.dataValue, data.count >= 8 {
-                    let n = data[6...7].reduce(0) { ($0 << 8) | Int($1) }
+                    let n = data[2...3].reduce(0) { ($0 << 8) | Int($1) }
                     result.track = n
-                } else { result.track = Int(value) ?? 0 }
+                } else { result.track = Int(value.split(separator: "/").first ?? "") ?? 0 }
             }
+            if key == "disk" || key.contains("disc") {
+                if let data = item.dataValue, data.count >= 4 {
+                    let n = data[2...3].reduce(0) { ($0 << 8) | Int($1) }
+                    if n > 0 { result.extra["disc"] = String(n) }
+                } else if !value.isEmpty {
+                    result.extra["disc"] = value
+                }
+            }
+            if key.contains("albumartist"), !value.isEmpty { result.extra["albumArtist"] = value }
         }
 
-        if result.artwork == nil || result.title.isEmpty || result.artist.isEmpty || result.album.isEmpty {
+        if url.pathExtension.lowercased() == "flac" ||
+            result.artwork == nil || result.title.isEmpty || result.artist.isEmpty || result.album.isEmpty {
             if let flac = FLACReader.read(url: url) {
                 if result.title.isEmpty { result.title = flac.title }
                 if result.artist.isEmpty { result.artist = flac.artist }
@@ -57,6 +76,8 @@ enum MetadataReader {
                 if result.year.isEmpty { result.year = flac.year }
                 if result.track == 0 { result.track = flac.track }
                 if result.artwork == nil { result.artwork = flac.artwork }
+                if !flac.albumArtist.isEmpty { result.extra["albumArtist"] = flac.albumArtist }
+                if !flac.disc.isEmpty { result.extra["disc"] = flac.disc }
             }
         }
         if url.pathExtension.lowercased() == "mp3" {
@@ -84,6 +105,8 @@ struct FLACMetadata {
     var genre = ""
     var year = ""
     var track = 0
+    var albumArtist = ""
+    var disc = ""
     var artwork: Data?
 }
 
@@ -129,6 +152,8 @@ enum FLACReader {
             case "genre": if meta.genre.isEmpty { meta.genre = value }
             case "date", "year": if meta.year.isEmpty { meta.year = value }
             case "tracknumber", "track": if meta.track == 0 { meta.track = Int(value.split(separator: "/").first ?? "") ?? 0 }
+            case "albumartist", "album artist": if meta.albumArtist.isEmpty { meta.albumArtist = value }
+            case "discnumber", "disc": if meta.disc.isEmpty { meta.disc = value }
             default: break
             }
         }

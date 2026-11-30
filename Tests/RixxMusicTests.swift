@@ -42,7 +42,13 @@ final class RixxMusicTests: XCTestCase {
             data.append(UInt8((value >> 16) & 0xff))
             data.append(UInt8((value >> 24) & 0xff))
         }
-        let entries = ["TITLE=Prueba FLAC", "ARTIST=Artista FLAC"]
+        let entries = [
+            "TITLE=Prueba FLAC",
+            "ARTIST=Artista FLAC",
+            "ALBUMARTIST=Artista del álbum",
+            "DISCNUMBER=2/2",
+            "TRACKNUMBER=4/12"
+        ]
         le32(0, into: &comment)
         le32(UInt32(entries.count), into: &comment)
         for entry in entries {
@@ -61,6 +67,9 @@ final class RixxMusicTests: XCTestCase {
         let meta = FLACReader.read(url: url)
         XCTAssertEqual(meta?.title, "Prueba FLAC")
         XCTAssertEqual(meta?.artist, "Artista FLAC")
+        XCTAssertEqual(meta?.albumArtist, "Artista del álbum")
+        XCTAssertEqual(meta?.disc, "2/2")
+        XCTAssertEqual(meta?.track, 4)
     }
 
     func testPlaylistReferencesDeduplicateAndPersist() throws {
@@ -90,6 +99,38 @@ final class RixxMusicTests: XCTestCase {
         XCTAssertEqual(SongSorter.sorted(songs, by: .title, direction: .ascending).map(\.id), ["b", "a", "c"])
         XCTAssertEqual(SongSorter.sorted(songs, by: .artist, direction: .ascending).map(\.id), ["b", "c", "a"])
         XCTAssertEqual(SongSorter.sorted(songs, by: .manual, direction: .descending).map(\.id), ["a", "b", "c"])
+    }
+
+    func testAlbumGroupingSeparatesArtistsAndSortsByDiscAndTrack() throws {
+        func albumSong(_ id: String, artist: String, track: Int, disc: String = "1") -> Song {
+            Song(id: id, title: id, artist: artist, album: "Live", genre: "Rock", year: "2024",
+                 track: track, artworkData: nil, fileName: "\(id).mp3", folder: "", duration: 10,
+                 dateAdded: 0, originalName: "\(id).mp3", fileHash: id, extraMetadata: ["disc": disc])
+        }
+        let songs = [
+            albumSong("b", artist: "Artista A", track: 1, disc: "2/2"),
+            albumSong("c", artist: "Artista B", track: 1),
+            albumSong("a", artist: "Artista A", track: 2),
+            albumSong("d", artist: "Artista A", track: 1)
+        ]
+
+        let albums = AlbumOrganizer.groups(from: songs)
+        XCTAssertEqual(albums.count, 2)
+        let artistA = try XCTUnwrap(albums.first { $0.artist == "Artista A" })
+        XCTAssertEqual(artistA.songs.map(\.id), ["d", "a", "b"])
+        XCTAssertEqual(albums.first { $0.artist == "Artista B" }?.songs.map(\.id), ["c"])
+    }
+
+    func testAlbumShufflePreservesEverySongAndSelectedStartingTrack() {
+        let songs = (0..<200).map { index in
+            makeSong(id: "song-\(index)", title: "Canción \(index)", dateAdded: Double(index))
+        }
+        let selected = songs[87]
+        let shuffled = AlbumOrganizer.playbackOrder(startingAt: selected, in: songs, shuffled: true)
+
+        XCTAssertEqual(shuffled.first?.id, selected.id)
+        XCTAssertEqual(shuffled.count, songs.count)
+        XCTAssertEqual(Set(shuffled.map(\.id)), Set(songs.map(\.id)))
     }
 
     func testSortPreferencesAndDatesDecodeLegacyData() throws {

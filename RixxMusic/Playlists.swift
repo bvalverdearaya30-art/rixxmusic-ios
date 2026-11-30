@@ -168,8 +168,8 @@ struct PlaylistDetailView: View {
                             editMode = mode == .manual ? .active : .inactive
                         }
                     }
-                    if playlist.sortMode == .manual {
-                        ToolbarItem(placement: .navigationBarTrailing) {
+                    ToolbarItem(placement: .navigationBarTrailing) {
+                        if playlist.sortMode == .manual {
                             EditButton()
                         }
                     }

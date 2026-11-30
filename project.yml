@@ -1,0 +1,71 @@
+name: RixxMusic
+options:
+  bundleIdPrefix: com.wiwyxuper
+  deploymentTarget:
+    iOS: "15.0"
+  createIntermediateGroups: true
+
+targets:
+  RixxMusic:
+    type: application
+    platform: iOS
+    sources:
+      - path: RixxMusic
+    resources:
+      - path: RixxMusic/Assets.xcassets
+      - path: RixxMusic/en.lproj
+      - path: RixxMusic/es.lproj
+    info:
+      path: RixxMusic/Info.plist
+      properties:
+        CFBundleDisplayName: RixxMusic
+        CFBundleName: RixxMusic
+        CFBundleIdentifier: com.wiwyxuper.rixxmusic
+        CFBundleShortVersionString: "1.0.6"
+        CFBundleVersion: "106"
+        LSRequiresIPhoneOS: true
+        UILaunchScreen: {}
+        UIRequiredDeviceCapabilities:
+          - arm64
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIBackgroundModes:
+          - audio
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        ITSAppUsesNonExemptEncryption: false
+    settings:
+      configs:
+        Debug:
+          CODE_SIGNING_ALLOWED: NO
+          CODE_SIGNING_REQUIRED: NO
+          CODE_SIGN_STYLE: Manual
+          SWIFT_VERSION: "5.0"
+          TARGETED_DEVICE_FAMILY: "1"
+        Release:
+          CODE_SIGNING_ALLOWED: NO
+          CODE_SIGNING_REQUIRED: NO
+          CODE_SIGN_STYLE: Manual
+          SWIFT_VERSION: "5.0"
+          TARGETED_DEVICE_FAMILY: "1"
+          VALIDATE_PRODUCT: NO
+
+  RixxMusicTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests
+    dependencies:
+      - target: RixxMusic
+    settings:
+      configs:
+        Debug:
+          CODE_SIGNING_ALLOWED: NO
+          CODE_SIGNING_REQUIRED: NO
+          SWIFT_VERSION: "5.0"
+        Release:
+          CODE_SIGNING_ALLOWED: NO
+          CODE_SIGNING_REQUIRED: NO
+          SWIFT_VERSION: "5.0"

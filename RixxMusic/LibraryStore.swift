@@ -1,0 +1,269 @@
+import Foundation
+import CryptoKit
+import AVFoundation
+import SwiftUI
+
+struct ImportSummary {
+    var imported = 0
+    var duplicates = 0
+    var failures: [String] = []
+}
+
+final class LibraryStore: ObservableObject {
+    static let shared = LibraryStore()
+
+    @Published var library: LibraryData
+    @Published var settings: AppSettings
+
+    let documentsDirectory: URL
+    let musicDirectory: URL
+    let backupsDirectory: URL
+
+    private let libraryURL: URL
+    private let settingsURL: URL
+    private let allowed = ["mp3", "m4a", "aac", "flac", "wav"]
+    private let encoder = JSONEncoder()
+    private let decoder = JSONDecoder()
+
+    init() {
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        documentsDirectory = docs
+        musicDirectory = docs.appendingPathComponent("Music", isDirectory: true)
+        backupsDirectory = docs.appendingPathComponent("Backups", isDirectory: true)
+        libraryURL = docs.appendingPathComponent("library.json")
+        settingsURL = docs.appendingPathComponent("settings.json")
+        try? FileManager.default.createDirectory(at: musicDirectory, withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(at: backupsDirectory, withIntermediateDirectories: true)
+
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        if let data = try? Data(contentsOf: libraryURL), let value = try? decoder.decode(LibraryData.self, from: data) {
+            library = value
+        } else { library = LibraryData() }
+        if let data = try? Data(contentsOf: settingsURL), let value = try? decoder.decode(AppSettings.self, from: data) {
+            settings = value
+        } else { settings = AppSettings() }
+        UserDefaults.standard.set(settings.language.rawValue, forKey: "petal.language")
+        repairImportedMetadata()
+    }
+
+    private func repairImportedMetadata() {
+        var changed = false
+        for i in library.songs.indices where library.songs[i].extraMetadata == nil {
+            var song = library.songs[i]
+            let url = song.fileURL(musicDirectory)
+            guard FileManager.default.fileExists(atPath: url.path) else { continue }
+            let meta = MetadataReader.extract(url: url)
+            if song.title.isEmpty || song.title == song.originalName { song.title = meta.title.isEmpty ? (song.originalName as NSString).deletingPathExtension : meta.title }
+            if song.artist.isEmpty || ["artista desconocido", "unknown artist"].contains(song.artist.lowercased()) { song.artist = meta.artist }
+            if song.album.isEmpty { song.album = meta.album }
+            if song.genre.isEmpty { song.genre = meta.genre }
+            if song.year.isEmpty { song.year = meta.year }
+            if song.track == 0 { song.track = meta.track }
+            if song.duration <= 0 { song.duration = meta.duration }
+            if song.artworkData == nil { song.artworkData = meta.artwork }
+            song.extraMetadata = meta.extra
+            library.songs[i] = song
+            changed = true
+        }
+        if changed { save() }
+    }
+
+    func save() {
+        if let data = try? encoder.encode(library) { try? data.write(to: libraryURL, options: .atomic) }
+        if let data = try? encoder.encode(settings) { try? data.write(to: settingsURL, options: .atomic) }
+        UserDefaults.standard.set(settings.language.rawValue, forKey: "petal.language")
+    }
+
+    // MARK: - importaciÃ³n
+
+    func importURLs(_ urls: [URL]) -> ImportSummary {
+        var summary = ImportSummary()
+        let files = urls.flatMap { collectFiles($0) }
+        let existingHashes = Set(library.songs.map { $0.fileHash })
+        var seen = existingHashes
+
+        for source in files {
+            let ext = source.pathExtension.lowercased()
+            guard allowed.contains(ext) else { continue }
+            let scoped = source.startAccessingSecurityScopedResource()
+            defer { if scoped { source.stopAccessingSecurityScopedResource() } }
+            guard let hash = fileHash(source) else { continue }
+            if seen.contains(hash) {
+                summary.duplicates += 1
+                continue
+            }
+            let fileName = UUID().uuidString + "." + ext
+            let destination = musicDirectory.appendingPathComponent(fileName)
+            do {
+                try FileManager.default.copyItem(at: source, to: destination)
+            } catch {
+                summary.failures.append("\(source.lastPathComponent): \(error.localizedDescription)")
+                continue
+            }
+            let meta = MetadataReader.extract(url: destination)
+            let folder = source.lastPathComponent.contains("/") ? source.deletingLastPathComponent().lastPathComponent : L("import")
+            let song = Song(
+                id: UUID().uuidString,
+                title: meta.title.isEmpty ? source.deletingPathExtension().lastPathComponent : meta.title,
+                artist: meta.artist,
+                album: meta.album,
+                genre: meta.genre,
+                year: meta.year,
+                track: meta.track,
+                artworkData: meta.artwork,
+                fileName: fileName,
+                folder: folder,
+                duration: meta.duration,
+                dateAdded: Date().timeIntervalSince1970,
+                originalName: source.lastPathComponent,
+                fileHash: hash,
+                extraMetadata: meta.extra
+            )
+            library.songs.append(song)
+            seen.insert(hash)
+            summary.imported += 1
+        }
+        if summary.imported > 0 { save() }
+        return summary
+    }
+
+    private func collectFiles(_ url: URL) -> [URL] {
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) else { return [url] }
+        if !isDirectory.boolValue { return [url] }
+        var result: [URL] = []
+        let keys: [URLResourceKey] = [.isDirectoryKey]
+        guard let enumerator = FileManager.default.enumerator(at: url, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles]) else { return [] }
+        for case let child as URL in enumerator {
+            guard let values = try? child.resourceValues(forKeys: Set(keys)), values.isDirectory != true else { continue }
+            if allowed.contains(child.pathExtension.lowercased()) { result.append(child) }
+        }
+        return result
+    }
+
+    private func fileHash(_ url: URL) -> String? {
+        guard let values = try? url.resourceValues(forKeys: [.fileSizeKey]),
+              let size = values.fileSize else { return nil }
+        let handle = try? FileHandle(forReadingFrom: url)
+        let sample = handle?.readData(ofLength: 1_048_576) ?? Data()
+        try? handle?.close()
+        var combined = sample
+        combined.append(contentsOf: String(size).utf8)
+        return SHA256.hash(data: combined).map { String(format: "%02x", $0) }.joined()
+    }
+
+    // MARK: - canciones
+
+    func song(withID id: String) -> Song? { library.songs.first { $0.id == id } }
+
+    func sortedSongs(_ songs: [Song]? = nil) -> [Song] {
+        let input = songs ?? library.songs
+        switch settings.sortMode {
+        case .title: return input.sorted { $0.displayTitle.localizedCaseInsensitiveCompare($1.displayTitle) == .orderedAscending }
+        case .artist: return input.sorted { ($0.displayArtist, $0.displayTitle) < ($1.displayArtist, $1.displayTitle) }
+        case .album: return input.sorted { ($0.displayAlbum, $0.track) < ($1.displayAlbum, $1.track) }
+        case .duration: return input.sorted { $0.duration > $1.duration }
+        case .dateAdded: return input.sorted { $0.dateAdded > $1.dateAdded }
+        }
+    }
+
+    func update(song: Song) {
+        guard let index = library.songs.firstIndex(where: { $0.id == song.id }) else { return }
+        library.songs[index] = song
+        if song.fileName.lowercased().hasSuffix(".mp3") {
+            _ = ID3TagWriter.write(url: song.fileURL(musicDirectory), song: song)
+        }
+        save()
+        objectWillChange.send()
+    }
+
+    func delete(song: Song) {
+        library.songs.removeAll { $0.id == song.id }
+        library.favoriteIDs.removeAll { $0 == song.id }
+        for i in library.playlists.indices { library.playlists[i].songIDs.removeAll { $0 == song.id } }
+        try? FileManager.default.removeItem(at: song.fileURL(musicDirectory))
+        save()
+        objectWillChange.send()
+    }
+
+    func toggleFavorite(_ songID: String) {
+        if library.favoriteIDs.contains(songID) {
+            library.favoriteIDs.removeAll { $0 == songID }
+        } else {
+            library.favoriteIDs.append(songID)
+        }
+        save()
+        objectWillChange.send()
+    }
+
+    func isFavorite(_ songID: String) -> Bool { library.favoriteIDs.contains(songID) }
+
+    // MARK: - playlists
+
+    func createPlaylist(name: String, artwork: Data? = nil, songIDs: [String] = []) -> Playlist {
+        let playlist = Playlist(id: UUID().uuidString, name: name, artworkData: artwork,
+                                songIDs: songIDs, dateCreated: Date().timeIntervalSince1970)
+        library.playlists.append(playlist)
+        save()
+        return playlist
+    }
+
+    func renamePlaylist(id: String, name: String, artwork: Data? = nil) {
+        guard let index = library.playlists.firstIndex(where: { $0.id == id }) else { return }
+        library.playlists[index].name = name
+        if let artwork { library.playlists[index].artworkData = artwork }
+        save()
+        objectWillChange.send()
+    }
+
+    func deletePlaylist(id: String) {
+        library.playlists.removeAll { $0.id == id }
+        save()
+        objectWillChange.send()
+    }
+
+    func add(songIDs: [String], toPlaylist id: String) {
+        guard let index = library.playlists.firstIndex(where: { $0.id == id }) else { return }
+        for songID in songIDs where !library.playlists[index].songIDs.contains(songID) {
+            library.playlists[index].songIDs.append(songID)
+        }
+        save()
+        objectWillChange.send()
+    }
+
+    func remove(songID: String, fromPlaylist id: String) {
+        guard let index = library.playlists.firstIndex(where: { $0.id == id }) else { return }
+        library.playlists[index].songIDs.removeAll { $0 == songID }
+        save()
+        objectWillChange.send()
+    }
+
+    func moveSong(inPlaylist id: String, from: IndexSet, to: Int) {
+        guard let index = library.playlists.firstIndex(where: { $0.id == id }) else { return }
+        library.playlists[index].songIDs.move(fromOffsets: from, toOffset: to)
+        save()
+        objectWillChange.send()
+    }
+
+    func songs(in playlist: Playlist) -> [Song] {
+        playlist.songIDs.compactMap { song(withID: $0) }
+    }
+
+    // MARK: - ajustes y respaldo
+
+    func updateSettings(_ body: (inout AppSettings) -> Void) {
+        body(&settings)
+        save()
+    }
+
+    @discardableResult
+    func createBackup() -> URL? { ZIPService.create(library: library, settings: settings, songs: library.songs,
+                                                    musicDirectory: musicDirectory, backupsDirectory: backupsDirectory)?.url }
+
+    func restoreBackup(at url: URL) {
+        let result = ZIPService.restore(url: url, musicDirectory: musicDirectory)
+        if let restoredLibrary = result.library { library = restoredLibrary }
+        if let restoredSettings = result.settings { settings = restoredSettings }
+        save()
+    }
+}

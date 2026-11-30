@@ -1,0 +1,259 @@
+import SwiftUI
+
+struct PlaylistListView: View {
+    @EnvironmentObject var store: LibraryStore
+    @State private var showingNew = false
+    @State private var newName = ""
+
+    var body: some View {
+        List {
+            ForEach(store.library.playlists) { playlist in
+                NavigationLink { PlaylistDetailView(playlistID: playlist.id) } label: {
+                    HStack(spacing: 12) {
+                        ArtworkView(playlist.artworkData).frame(width: 52, height: 52)
+                        VStack(alignment: .leading) {
+                            Text(playlist.name).font(.body.weight(.semibold))
+                            Text("\(playlist.songIDs.count) \(L("songs"))").font(.caption).foregroundColor(.secondary)
+                        }
+                    }
+                }
+            }
+            .onDelete { indexSet in
+                for index in indexSet { store.deletePlaylist(id: store.library.playlists[index].id) }
+            }
+        }
+        .navigationTitle(L("playlists"))
+        .toolbar {
+            Button { showingNew = true } label: { Image(systemName: "plus") }
+        }
+        .alert(L("new_playlist"), isPresented: $showingNew) {
+            TextField(L("playlist_name"), text: $newName)
+            Button(L("cancel"), role: .cancel) { newName = "" }
+            Button(L("save")) {
+                if !newName.trimmingCharacters(in: .whitespaces).isEmpty {
+                    _ = store.createPlaylist(name: newName.trimmingCharacters(in: .whitespaces))
+                    newName = ""
+                }
+            }
+        }
+    }
+}
+
+struct PlaylistDetailView: View {
+    @EnvironmentObject var store: LibraryStore
+    @EnvironmentObject var player: AudioEngine
+    let playlistID: String
+    @State private var showingRename = false
+    @State private var renameText = ""
+    @State private var showingCover = false
+    @State private var coverData: Data?
+    @State private var showingSongPicker = false
+
+    private var playlist: Playlist? { store.library.playlists.first { $0.id == playlistID } }
+    private var songs: [Song] {
+        guard let playlist else { return [] }
+        return store.songs(in: playlist)
+    }
+
+    var body: some View {
+        Group {
+            if let playlist {
+                List {
+                    Section {
+                        HStack(spacing: 14) {
+                            ArtworkView(playlist.artworkData, cornerRadius: 12).frame(width: 92, height: 92)
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(playlist.name).font(.title3.weight(.bold))
+                                Text("\(songs.count) \(L("songs"))").font(.caption).foregroundColor(.secondary)
+                                HStack(spacing: 14) {
+                                    Button { if let first = songs.first { player.play(song: first, context: songs, name: playlist.name) } } label: {
+                                        Label(L("play"), systemImage: "play.fill").font(.caption)
+                                    }
+                                    .disabled(songs.isEmpty)
+                                    Button {
+                                        let shuffled = songs.shuffled()
+                                        if let first = shuffled.first { player.play(song: first, context: shuffled, name: playlist.name) }
+                                    } label: { Label(L("shuffle"), systemImage: "shuffle").font(.caption) }
+                                    .disabled(songs.isEmpty)
+                                }
+                                .foregroundColor(.petalPink)
+                            }
+                        }
+                        HStack {
+                            Button(L("rename")) {
+                                renameText = playlist.name
+                                showingRename = true
+                            }
+                            Spacer()
+                            Button(L("artwork")) { coverData = playlist.artworkData; showingCover = true }
+                            Spacer()
+                            Button(L("select_songs")) { showingSongPicker = true }
+                        }
+                        .font(.caption)
+                        .foregroundColor(.petalPink)
+                    }
+                    Section {
+                        ForEach(songs) { song in
+                            HStack(spacing: 10) {
+                                ArtworkView(song.artworkData).frame(width: 42, height: 42)
+                                VStack(alignment: .leading) {
+                                    Text(song.displayTitle).font(.subheadline)
+                                    Text(song.displayArtist).font(.caption).foregroundColor(.secondary)
+                                }
+                                Spacer()
+                                Button { store.remove(songID: song.id, fromPlaylist: playlist.id) } label: {
+                                    Image(systemName: "xmark.circle.fill").foregroundColor(.petalPink.opacity(0.75))
+                                }
+                            }
+                        }
+                        .onMove { indices, newOffset in
+                            store.moveSong(inPlaylist: playlist.id, from: indices, to: newOffset)
+                        }
+                    }
+                }
+                .toolbar { EditButton() }
+            } else { Text(L("no_results")) }
+        }
+        .navigationTitle(L("playlists"))
+        .alert(L("rename"), isPresented: $showingRename) {
+            TextField(L("playlist_name"), text: $renameText)
+            Button(L("cancel"), role: .cancel) {}
+            Button(L("save")) {
+                if !renameText.isEmpty { store.renamePlaylist(id: playlistID, name: renameText) }
+            }
+        }
+        .sheet(isPresented: $showingCover) {
+            CoverEditorView(data: $coverData, title: L("playlist_name")) {
+                store.renamePlaylist(id: playlistID, name: playlist?.name ?? "", artwork: coverData)
+                showingCover = false
+            }
+        }
+        .sheet(isPresented: $showingSongPicker) {
+            PlaylistSongPickerView(playlistID: playlistID)
+        }
+    }
+}
+
+struct PlaylistPickerView: View {
+    @EnvironmentObject var store: LibraryStore
+    @Environment(\.presentationMode) private var presentation
+    let songIDs: [String]
+    @State private var newName = ""
+    @State private var showingNew = false
+
+    var body: some View {
+        NavigationView {
+            List {
+                ForEach(store.library.playlists) { playlist in
+                    Button {
+                        store.add(songIDs: songIDs, toPlaylist: playlist.id)
+                        presentation.wrappedValue.dismiss()
+                    } label: {
+                        HStack {
+                            ArtworkView(playlist.artworkData).frame(width: 40, height: 40)
+                            Text(playlist.name).foregroundColor(.primary)
+                            Spacer()
+                            Image(systemName: "plus").foregroundColor(.petalPink)
+                        }
+                    }
+                }
+                Button { showingNew = true } label: {
+                    Label(L("new_playlist"), systemImage: "plus.circle").foregroundColor(.petalPink)
+                }
+            }
+            .navigationTitle(L("add_to_playlist"))
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(L("cancel")) { presentation.wrappedValue.dismiss() } }
+            }
+            .alert(L("new_playlist"), isPresented: $showingNew) {
+                TextField(L("playlist_name"), text: $newName)
+                Button(L("cancel"), role: .cancel) {}
+                Button(L("save")) {
+                    if !newName.isEmpty {
+                        let p = store.createPlaylist(name: newName)
+                        store.add(songIDs: songIDs, toPlaylist: p.id)
+                        newName = ""
+                        presentation.wrappedValue.dismiss()
+                    }
+                }
+            }
+        }
+    }
+}
+
+struct PlaylistSongPickerView: View {
+    @EnvironmentObject var store: LibraryStore
+    @Environment(\.presentationMode) private var presentation
+    let playlistID: String
+    @State private var query = ""
+
+    private var songs: [Song] {
+        let q = query.lowercased()
+        let list = store.sortedSongs()
+        return q.isEmpty ? list : list.filter { $0.displayTitle.lowercased().contains(q) || $0.displayArtist.lowercased().contains(q) }
+    }
+
+    var body: some View {
+        NavigationView {
+            List {
+                TextField(L("search"), text: $query).textFieldStyle(.roundedBorder)
+                ForEach(songs) { song in
+                    Button {
+                        store.add(songIDs: [song.id], toPlaylist: playlistID)
+                    } label: {
+                        HStack {
+                            ArtworkView(song.artworkData).frame(width: 40, height: 40)
+                            VStack(alignment: .leading) {
+                                Text(song.displayTitle).foregroundColor(.primary)
+                                Text(song.displayArtist).font(.caption).foregroundColor(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: "plus").foregroundColor(.petalPink)
+                        }
+                    }
+                }
+            }
+            .navigationTitle(L("select_songs"))
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button(L("done")) { presentation.wrappedValue.dismiss() } }
+            }
+        }
+    }
+}
+
+struct CoverEditorView: View {
+    @Environment(\.presentationMode) private var presentation
+    @Binding var data: Data?
+    let title: String
+    let onSave: () -> Void
+    @State private var showingPhotos = false
+    @State private var showingFiles = false
+
+    var body: some View {
+        NavigationView {
+            VStack(spacing: 20) {
+                ArtworkView(data, cornerRadius: 16).frame(width: 220, height: 220)
+                HStack(spacing: 16) {
+                    Button(L("choose_photo")) { showingPhotos = true }
+                    Button(L("choose_file")) { showingFiles = true }
+                }
+                .foregroundColor(.petalPink)
+                Spacer()
+            }
+            .padding()
+            .navigationTitle(title)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button(L("save"), action: onSave) }
+                ToolbarItem(placement: .cancellationAction) { Button(L("cancel")) { presentation.wrappedValue.dismiss() } }
+            }
+            .sheet(isPresented: $showingPhotos) { PhotoPicker(imageData: $data) }
+            .fileImporter(isPresented: $showingFiles, allowedContentTypes: [.image], allowsMultipleSelection: false) { result in
+                if case .success(let urls) = result, let url = urls.first {
+                    let scoped = url.startAccessingSecurityScopedResource()
+                    data = try? Data(contentsOf: url)
+                    if scoped { url.stopAccessingSecurityScopedResource() }
+                }
+            }
+        }
+    }
+}

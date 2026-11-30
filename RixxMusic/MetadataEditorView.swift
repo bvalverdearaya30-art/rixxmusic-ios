@@ -1,0 +1,168 @@
+import SwiftUI
+import UIKit
+import UniformTypeIdentifiers
+
+struct MetadataEditorView: View {
+    @EnvironmentObject var store: LibraryStore
+    @EnvironmentObject var player: AudioEngine
+    @Environment(\.presentationMode) private var presentation
+    let song: Song
+
+    @State private var title: String
+    @State private var artist: String
+    @State private var album: String
+    @State private var genre: String
+    @State private var year: String
+    @State private var track: String
+    @State private var cover: Data?
+    @State private var albumCover: Data?
+    @State private var applyToAlbum = false
+    @State private var pickerTarget = 0
+    @State private var showingPhotos = false
+    @State private var showingFiles = false
+    @State private var message = ""
+
+    init(song: Song) {
+        self.song = song
+        _title = State(initialValue: song.title)
+        _artist = State(initialValue: song.artist)
+        _album = State(initialValue: song.album)
+        _genre = State(initialValue: song.genre)
+        _year = State(initialValue: song.year)
+        _track = State(initialValue: song.track > 0 ? String(song.track) : "")
+        _cover = State(initialValue: song.artworkData)
+        _albumCover = State(initialValue: song.artworkData)
+    }
+
+    var body: some View {
+        NavigationView {
+            Form {
+                Section(L("artwork")) {
+                    HStack(spacing: 16) {
+                        Button { pickerTarget = 0; showingPhotos = true } label: {
+                            VStack {
+                                ArtworkView(cover, cornerRadius: 10).frame(width: 84, height: 84)
+                                Text(L("choose_photo")).font(.caption2)
+                            }
+                        }
+                        Button { pickerTarget = 1; showingPhotos = true } label: {
+                            VStack {
+                                ArtworkView(albumCover, cornerRadius: 10).frame(width: 84, height: 84)
+                                Text(L("album_artwork")).font(.caption2)
+                            }
+                        }
+                    }
+                    Button(L("choose_file")) { pickerTarget = 2; showingFiles = true }
+                    Toggle("Aplicar portada a todo el álbum", isOn: $applyToAlbum)
+                        .font(.caption)
+                }
+
+                Section("Editar metadatos") {
+                    MetadataFieldEditor(label: "Nombre de la canción", placeholder: L("title"), text: $title)
+                    MetadataFieldEditor(label: "Artistas", placeholder: L("artist"), text: $artist)
+                    MetadataFieldEditor(label: "Nombre del álbum", placeholder: L("album"), text: $album)
+                    MetadataFieldEditor(label: "Género", placeholder: L("genre"), text: $genre)
+                    MetadataFieldEditor(label: "Año", placeholder: L("year"), text: $year, keyboard: .numberPad)
+                    MetadataFieldEditor(label: "Número de pista", placeholder: L("track"), text: $track, keyboard: .numberPad)
+                }
+
+                if let extra = song.extraMetadata, !extra.isEmpty {
+                    Section("Metadatos ID3 detectados") {
+                        ForEach(extra.keys.sorted(), id: \.self) { key in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(prettyID3Name(for: key))
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundColor(.secondary)
+                                Text(extra[key] ?? "")
+                                    .font(.body)
+                            }
+                            .padding(.vertical, 2)
+                        }
+                    }
+                }
+
+                Section {
+                    Text("Cada campo ahora indica claramente qué metadato estás editando.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+            }
+            .navigationTitle(L("edit_metadata"))
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(L("cancel")) { presentation.wrappedValue.dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button(L("save"), action: save) }
+            }
+            .sheet(isPresented: $showingPhotos) {
+                PhotoPicker(imageData: pickerTarget == 1 ? $albumCover : $cover)
+            }
+            .fileImporter(isPresented: $showingFiles, allowedContentTypes: [.image], allowsMultipleSelection: false) { result in
+                if case .success(let urls) = result, let url = urls.first {
+                    let scoped = url.startAccessingSecurityScopedResource()
+                    let data = try? Data(contentsOf: url)
+                    if scoped { url.stopAccessingSecurityScopedResource() }
+                    if pickerTarget == 1 { albumCover = data } else { cover = data }
+                }
+            }
+            .alert(L("save"), isPresented: Binding(get: { !message.isEmpty }, set: { if !$0 { message = "" } })) {
+                Button(L("done")) { presentation.wrappedValue.dismiss() }
+            } message: { Text(message) }
+        }
+    }
+
+    private func save() {
+        var updated = song
+        updated.title = title.trimmingCharacters(in: .whitespaces)
+        updated.artist = artist.trimmingCharacters(in: .whitespaces)
+        updated.album = album.trimmingCharacters(in: .whitespaces)
+        updated.genre = genre.trimmingCharacters(in: .whitespaces)
+        updated.year = year.trimmingCharacters(in: .whitespaces)
+        updated.track = Int(track) ?? 0
+        updated.artworkData = cover
+        store.update(song: updated)
+        if applyToAlbum {
+            for other in store.library.songs where other.album == song.album && other.id != song.id {
+                var copy = other
+                copy.artworkData = albumCover ?? cover
+                store.update(song: copy)
+            }
+        }
+        if player.currentSong?.id == song.id { player.currentSong = updated }
+        message = L("edited_note")
+    }
+
+    private func prettyID3Name(for key: String) -> String {
+        switch key {
+        case "TIT2", "v1title": return "Nombre de la canción"
+        case "TPE1", "v1artist": return "Artistas"
+        case "TPE2", "albumArtist": return "Artista del álbum"
+        case "TALB", "v1album": return "Nombre del álbum"
+        case "TCON", "v1genre": return "Género"
+        case "TDRC", "TYER", "v1year": return "Año"
+        case "TRCK", "v1track": return "Número de pista"
+        case "TPOS", "disc": return "Disco"
+        case "TCOM", "composer": return "Compositor"
+        case "featuring": return "Featuring"
+        case "lyrics": return "Letra"
+        default: return key
+        }
+    }
+}
+
+struct MetadataFieldEditor: View {
+    let label: String
+    let placeholder: String
+    @Binding var text: String
+    var keyboard: UIKeyboardType = .default
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(label)
+                .font(.caption.weight(.semibold))
+                .foregroundColor(.secondary)
+            TextField(placeholder, text: $text)
+                .keyboardType(keyboard)
+                .textInputAutocapitalization(.words)
+        }
+        .padding(.vertical, 4)
+    }
+}

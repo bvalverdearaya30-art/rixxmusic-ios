@@ -89,32 +89,43 @@ struct PlaylistDetailView: View {
                                 .foregroundColor(.petalPink)
                             }
                         }
-                        HStack {
-                            Button(L("rename")) {
-                                renameText = playlist.name
-                                showingRename = true
-                            }
-                            Spacer()
-                            Button(L("artwork")) { coverData = playlist.artworkData; editor = .cover }
-                            Spacer()
-                            Button(L("select_songs")) { editor = .songs }
-                        }
-                        .buttonStyle(.borderless)
-                        .font(.caption)
-                        .foregroundColor(.petalPink)
                     }
                     Section {
                         ForEach(songs) { song in
                             HStack(spacing: 10) {
-                                ArtworkView(song.artworkData).frame(width: 42, height: 42)
-                                VStack(alignment: .leading) {
-                                    Text(song.displayTitle).font(.subheadline)
-                                    Text(song.displayArtist).font(.caption).foregroundColor(.secondary)
+                                Button {
+                                    player.play(song: song, context: songs, name: playlist.name)
+                                } label: {
+                                    HStack(spacing: 10) {
+                                        ArtworkView(song.artworkData).frame(width: 42, height: 42)
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(song.displayTitle).font(.subheadline).foregroundColor(.primary)
+                                            Text(song.displayArtist).font(.caption).foregroundColor(.secondary)
+                                        }
+                                        Spacer()
+                                    }
+                                    .contentShape(Rectangle())
                                 }
-                                Spacer()
-                                Button { store.remove(songID: song.id, fromPlaylist: playlist.id) } label: {
-                                    Image(systemName: "xmark.circle.fill").foregroundColor(.petalPink.opacity(0.75))
-                                }.buttonStyle(.borderless)
+                                .buttonStyle(.plain)
+                                Menu {
+                                    Button(L("rename")) {
+                                        renameText = playlist.name
+                                        showingRename = true
+                                    }
+                                    Button(L("artwork")) {
+                                        coverData = playlist.artworkData
+                                        editor = .cover
+                                    }
+                                    Button(L("select_songs")) { editor = .songs }
+                                    Divider()
+                                    Button(role: .destructive) {
+                                        store.remove(songID: song.id, fromPlaylist: playlist.id)
+                                    } label: {
+                                        Label(L("remove"), systemImage: "trash")
+                                    }
+                                } label: {
+                                    Image(systemName: "ellipsis").font(.headline).foregroundColor(.secondary).frame(width: 30, height: 30)
+                                }
                             }
                         }
                         .onMove { indices, newOffset in
@@ -122,7 +133,23 @@ struct PlaylistDetailView: View {
                         }
                     }
                 }
-                .toolbar { EditButton() }
+                .toolbar {
+                    ToolbarItem(placement: .navigationBarTrailing) {
+                        Menu {
+                            Button(L("rename")) {
+                                renameText = playlist.name
+                                showingRename = true
+                            }
+                            Button(L("artwork")) {
+                                coverData = playlist.artworkData
+                                editor = .cover
+                            }
+                            Button(L("select_songs")) { editor = .songs }
+                        } label: {
+                            Image(systemName: "ellipsis")
+                        }
+                    }
+                }
             } else { Text(L("no_results")) }
         }
         .navigationTitle(L("playlists"))

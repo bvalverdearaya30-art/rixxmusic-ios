@@ -44,7 +44,7 @@ struct ContentView: View {
             }
             .padding(.bottom, 8)
         }
-        .sheet(isPresented: $player.showFullPlayer) { FullPlayerView() }
+        .fullScreenCover(isPresented: $player.showFullPlayer) { FullPlayerView() }
         .preferredColorScheme(colorScheme)
         .background(Color.clear)
     }
@@ -301,6 +301,10 @@ struct SongListView: View {
     @State private var query = ""
     @State private var showingSearch = false
     @FocusState private var searchFocused: Bool
+    @State private var selecting = false
+    @State private var selectedIDs: Set<String> = []
+    @State private var playlistIDs: [String] = []
+    @State private var showingPlaylistPicker = false
 
     private var filteredSongs: [Song] {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -320,16 +324,62 @@ struct SongListView: View {
                     if !query.isEmpty { Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.borderless) }
                 }
             }
+            if selecting {
+                Section {
+                    Button(L("select_all_songs")) { selectedIDs = Set(songs.map(\.id)) }
+                        .disabled(songs.isEmpty || selectedIDs.count == songs.count)
+                    Button(L("deselect_all_songs")) { selectedIDs.removeAll() }
+                        .disabled(selectedIDs.isEmpty)
+                    Button {
+                        openPlaylistPicker(songs.filter { selectedIDs.contains($0.id) }.map(\.id))
+                    } label: {
+                        Label("\(L("add_to_playlist")) (\(selectedIDs.count))", systemImage: "music.note.list")
+                    }.disabled(selectedIDs.isEmpty)
+                }.foregroundColor(.petalPink)
+            }
             if visibleSongs.isEmpty {
                 Text(L(songs.isEmpty ? "no_songs" : "no_results")).foregroundColor(.secondary)
             } else {
-                ForEach(visibleSongs) { song in SongRow(song: song, context: visibleSongs) }
+                ForEach(visibleSongs) { song in
+                    if selecting {
+                        Button { toggleSelection(song.id) } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: selectedIDs.contains(song.id) ? "checkmark.circle.fill" : "circle")
+                                    .foregroundColor(.petalPink).font(.title2)
+                                ArtworkView(song.artworkData).frame(width: 48, height: 48)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(song.displayTitle).font(.body.weight(.medium)).lineLimit(1)
+                                    Text("\(song.displayArtist) · \(song.displayAlbum)").font(.caption).foregroundColor(.secondary).lineLimit(1)
+                                }
+                                Spacer(minLength: 0)
+                            }.foregroundColor(.primary).contentShape(Rectangle())
+                        }.buttonStyle(.plain)
+                        .accessibilityAddTraits(selectedIDs.contains(song.id) ? [.isSelected] : [])
+                    } else {
+                        SongRow(song: song, context: visibleSongs)
+                            .contextMenu {
+                                Button { openPlaylistPicker([song.id]) } label: {
+                                    Label(L("add_to_playlist"), systemImage: "music.note.list")
+                                }
+                                Button { selecting = true; selectedIDs = [song.id] } label: {
+                                    Label(L("select_multiple_songs"), systemImage: "checkmark.circle")
+                                }
+                                Button { selecting = true; selectedIDs = Set(songs.map(\.id)) } label: {
+                                    Label(L("select_all_songs"), systemImage: "checkmark.circle.fill")
+                                }
+                            }
+                    }
+                }
             }
         }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .navigationBarTrailing) {
+            ToolbarItemGroup(placement: .navigationBarTrailing) {
+                Button {
+                    if selecting { endSelection() } else { selecting = true }
+                } label: { Text(L(selecting ? "cancel" : "select_multiple_songs")) }
+                    .foregroundColor(.petalPink).disabled(songs.isEmpty && !selecting)
                 Button {
                     showingSearch.toggle()
                     if showingSearch { searchFocused = true } else { query = ""; searchFocused = false }
@@ -337,6 +387,24 @@ struct SongListView: View {
                 .accessibilityLabel(Text(L("search_songs")))
             }
         }
+        .sheet(isPresented: $showingPlaylistPicker) {
+            PlaylistPickerView(songIDs: playlistIDs, onAdded: { endSelection() })
+        }
+    }
+
+    private func toggleSelection(_ id: String) {
+        if selectedIDs.contains(id) { selectedIDs.remove(id) } else { selectedIDs.insert(id) }
+    }
+
+    private func endSelection() {
+        selecting = false
+        selectedIDs.removeAll()
+    }
+
+    private func openPlaylistPicker(_ ids: [String]) {
+        guard !ids.isEmpty else { return }
+        playlistIDs = ids
+        showingPlaylistPicker = true
     }
 }
 

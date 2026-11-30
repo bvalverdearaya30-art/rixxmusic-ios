@@ -86,3 +86,8 @@
 
 "search_songs" = "Buscar canciones";
 "search_albums" = "Buscar álbumes";
+
+"select_multiple_songs" = "Seleccionar varias";
+"select_all_songs" = "Seleccionar todas las canciones";
+"deselect_all_songs" = "Deseleccionar todas";
+"device_volume" = "Volumen del dispositivo";

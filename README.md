@@ -1,4 +1,4 @@
-# RixxMusic 1.0.0
+# RixxMusic 1.0.8
 
 Reproductor de música iOS nativo, escrito desde cero en Swift + SwiftUI + AVFoundation.
 Bundle ID: `com.wiwyxuper.rixxmusic`. Sin suscripciones, compras, publicidad ni dependencias de terceros.
@@ -6,7 +6,7 @@ Bundle ID: `com.wiwyxuper.rixxmusic`. Sin suscripciones, compras, publicidad ni 
 ## Funciones implementadas
 
 - Reproducción local de MP3, M4A, AAC, FLAC y WAV (AVFoundation; FLAC lee además etiquetas Vorbis y portadas PICTURE).
-- Crossfade real de 0 a 12 s mediante dos `AVPlayer` simultáneos y rampas de volumen `AVAudioMix`. Las rampas viajan en la canalización de audio, así que el fundido continúa con la pantalla bloqueada y en segundo plano.
+- Crossfade de hasta 30 s mediante dos `AVPlayer` simultáneos, exclusivamente en transiciones automáticas al final de una canción.
 - Fade In y Fade Out independientes, activables y ajustables por separado.
 - Cola de reproducción, aleatorio y repetición (desactivado / todo / una canción).
 - Reproductor a pantalla completa con portada grande, fondo difuminado, título, artista, álbum, progreso interactivo, tiempos, volumen, corazón de favoritos, cola y acceso a metadatos.
@@ -18,7 +18,7 @@ Bundle ID: `com.wiwyxuper.rixxmusic`. Sin suscripciones, compras, publicidad ni 
 - Menú: Canciones, Artistas, Álbumes, Carpetas, Playlists, Favoritos, Buscar y Ajustes. Ordenación por nombre, artista, álbum, duración y fecha de incorporación.
 - Buscador de canciones, artistas, álbumes y playlists.
 - Menú contextual por canción: editar, favorito, añadir a playlist, reproducir a continuación y eliminar.
-- Temas claro / oscuro / sistema, español / inglés / sistema, crossfade, fundidos, idioma, ordenación y volumen persistentes.
+- Temas claro / oscuro / sistema, español / inglés / sistema, crossfade, fundidos, idioma, ordenación persistentes y volumen multimedia del sistema mediante `MPVolumeView`.
 - Copia de seguridad y restauración en ZIP con canciones, metadatos, favoritos, playlists y ajustes.
 - Controles remotos de pantalla de bloqueo y Centro de control; categoría de audio `playback` con Bluetooth/A2DP y AirPlay del sistema.
 - Diseño propio en tonos rosados, SF Symbols, esquinas redondeadas, animaciones y Material de iOS 15.
@@ -34,7 +34,7 @@ chmod +x Scripts/build_unsigned_ipa.sh
 ./Scripts/build_unsigned_ipa.sh
 ```
 
-Resultado: `build/RixxMusic_1.0.0_unsigned.ipa` (sin `_CodeSignature`).
+Resultado: `build/RixxMusic_1.0.8_unsigned.ipa` (sin `_CodeSignature`).
 
 ## Pruebas
 
@@ -55,7 +55,7 @@ No se han usado APIs privadas ni parches de terceros.
 - **No he podido probar la app en un iPhone real**: el entorno disponible es Windows sin Xcode ni simulador. La compilación se verifica en GitHub Actions con `xcodebuild`; la imagen, el audio, los gestos y la sincronización en pantalla de bloqueo requieren la comprobación del usuario en el dispositivo.
 - **Escritura de metadatos dentro del archivo**: implementada para MP3 (ID3v2.4, incluida portada APIC). En M4A/AAC/FLAC/WAV los cambios se guardan en la biblioteca de la app y se reflejan en todas las pantallas y en la pantalla de bloqueo, pero no se reescribe el archivo original. No se ha implementado iCloud; las copias de seguridad se exportan como archivo ZIP compartible y se restauran desde Archivos.
 - El ZIP de respaldo usa almacenamiento sin compresión, por lo que ocupa aproximadamente lo mismo que las canciones.
-- El crossfade en un cambio manual se inicia recreando el ítem saliente con una rampa desde la posición actual; puede apreciarse un pequeño salto en formatos con cabeceras poco comunes.
+- Los cambios manuales no aplican crossfade; las transiciones automáticas, el volumen del dispositivo y el comportamiento dentro de LiveContainer deben verificarse en un iPhone real.
 
 ## Código fuente
 

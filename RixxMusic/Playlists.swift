@@ -138,6 +138,7 @@ struct PlaylistPickerView: View {
     @EnvironmentObject var store: LibraryStore
     @Environment(\.presentationMode) private var presentation
     let songIDs: [String]
+    var onAdded: (() -> Void)? = nil
     @State private var newName = ""
     @State private var showingNew = false
 
@@ -147,6 +148,7 @@ struct PlaylistPickerView: View {
                 ForEach(store.library.playlists) { playlist in
                     Button {
                         store.add(songIDs: songIDs, toPlaylist: playlist.id)
+                        onAdded?()
                         presentation.wrappedValue.dismiss()
                     } label: {
                         HStack {
@@ -170,8 +172,9 @@ struct PlaylistPickerView: View {
                 Button(L("cancel"), role: .cancel) {}
                 Button(L("save")) {
                     if !newName.isEmpty {
-                        let p = store.createPlaylist(name: newName)
-                        store.add(songIDs: songIDs, toPlaylist: p.id)
+                        var seen = Set<String>()
+                        _ = store.createPlaylist(name: newName, songIDs: songIDs.filter { seen.insert($0).inserted })
+                        onAdded?()
                         newName = ""
                         presentation.wrappedValue.dismiss()
                     }

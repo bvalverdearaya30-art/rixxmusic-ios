@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import MediaPlayer
 
 struct FullPlayerView: View {
     @EnvironmentObject var player: AudioEngine
@@ -59,7 +60,7 @@ struct FullPlayerView: View {
                                 Button { player.next() } label: { Image(systemName: "forward.fill").font(.system(size: 34)) }
                                     .frame(maxWidth: .infinity).accessibilityLabel(Text("Siguiente"))
                             }.frame(height: 100)
-                            PlaybackVolumeView(player: player)
+                            PlaybackVolumeView()
                             HStack {
                                 Button { cycleRepeat() } label: {
                                     Image(systemName: player.repeatMode == .one ? "repeat.1" : "repeat")
@@ -84,6 +85,7 @@ struct FullPlayerView: View {
         .foregroundColor(.white)
         .buttonStyle(.plain)
         .preferredColorScheme(.dark)
+        .statusBarHidden(false)
         .sheet(isPresented: $showQueue) { QueueView() }
         .sheet(isPresented: $showEqualizer) { NavigationView { EqualizerView().toolbar { ToolbarItem(placement: .confirmationAction) { Button(L("done")) { showEqualizer = false } } } }.navigationViewStyle(.stack) }
         .sheet(isPresented: $showPlaylists) { if let song { PlaylistPickerView(songIDs: [song.id]) } }
@@ -137,19 +139,31 @@ private struct PlaybackProgressView: View {
 }
 
 private struct PlaybackVolumeView: View {
-    let player: AudioEngine
-    @State private var value: Double = 1
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: "speaker.fill")
-            PlayerTrackSlider(value: Binding(get: { value }, set: { newValue in
-                value = newValue; player.volume = Float(newValue)
-            }), maximum: 1, thumb: true, onEditingChanged: { editing in
-                if !editing { LibraryStore.shared.updateSettings { $0.volume = Float(value) } }
-            }).accessibilityLabel(Text("Volumen"))
+            SystemVolumeSlider()
+                .frame(height: 28)
+                .accessibilityLabel(Text(L("device_volume")))
             Image(systemName: "speaker.wave.3.fill")
-        }.foregroundColor(.white.opacity(0.75)).onAppear { value = Double(player.volume) }
+        }.foregroundColor(.white.opacity(0.75))
     }
+}
+
+// The public iOS control adjusts the active route's system media volume and
+// follows hardware buttons. No private slider lookup or synthetic events.
+private struct SystemVolumeSlider: UIViewRepresentable {
+    func makeUIView(context: Context) -> MPVolumeView {
+        let view = MPVolumeView(frame: .zero)
+        view.showsVolumeSlider = true
+        view.showsRouteButton = false
+        view.tintColor = .white
+        view.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return view
+    }
+
+    func updateUIView(_ uiView: MPVolumeView, context: Context) {}
 }
 
 struct QueueView: View {

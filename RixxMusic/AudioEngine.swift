@@ -22,7 +22,8 @@ final class AudioEngine: NSObject, ObservableObject {
     @Published var currentIndex = 0
     @Published var shuffle = false
     @Published var repeatMode: RepeatMode = .off
-    var volume: Float = 1 { didSet { applyVolume() } }
+    // System media volume is controlled by MPVolumeView. Deck gain is for fades only.
+    private let volume: Float = 1
     @Published var contextName = ""
     @Published var showFullPlayer = false
 
@@ -128,7 +129,9 @@ final class AudioEngine: NSObject, ObservableObject {
             } else { next = 0 }
         }
         currentIndex = next
-        start(song: queue[next], crossfade: true)
+        // Manual skip and natural-end fallback never overlap tracks. Only the
+        // periodic end-of-track observer starts a crossfade before the end.
+        start(song: queue[next], crossfade: false)
     }
 
     func previous() {
@@ -140,7 +143,7 @@ final class AudioEngine: NSObject, ObservableObject {
         var index = currentIndex - 1
         if index < 0 { index = repeatMode == .all ? queue.count - 1 : 0 }
         currentIndex = index
-        start(song: queue[index], crossfade: true)
+        start(song: queue[index], crossfade: false)
     }
 
     func seek(to seconds: Double) {
@@ -346,13 +349,6 @@ final class AudioEngine: NSObject, ObservableObject {
         endObservers.append(observer)
     }
 
-    private func applyVolume() {
-        if let outgoing = fadingPlayer, fadeLength > 0 {
-            let f = max(0, min(1, (outgoing.currentTime().seconds - fadeStart) / fadeLength))
-            if f.isFinite { outgoing.volume = volume * Float(1-f); currentPlayer.volume = volume * Float(f) }
-        } else { deckA.volume = volume; deckB.volume = volume }
-    }
-
     // MARK: - control remoto y pantalla de bloqueo
 
     private func configureRemoteCommands() {
@@ -400,7 +396,6 @@ final class AudioEngine: NSObject, ObservableObject {
     }
 
     func refreshSettings() {
-        volume = settings.volume
         shuffle = settings.shuffle
         repeatMode = settings.repeatMode
     }

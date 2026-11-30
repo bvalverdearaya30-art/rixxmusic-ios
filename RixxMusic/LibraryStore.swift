@@ -255,11 +255,10 @@ final class LibraryStore: ObservableObject {
     func add(songIDs: [String], toPlaylist id: String) {
         guard let index = library.playlists.firstIndex(where: { $0.id == id }) else { return }
         var seen = Set(library.playlists[index].songIDs)
-        for songID in songIDs where seen.insert(songID).inserted {
-            library.playlists[index].songIDs.append(songID)
-        }
+        let additions = songIDs.filter { seen.insert($0).inserted }
+        guard !additions.isEmpty else { return }
+        library.playlists[index].songIDs.append(contentsOf: additions)
         save()
-        objectWillChange.send()
     }
 
     func remove(songID: String, fromPlaylist id: String) {

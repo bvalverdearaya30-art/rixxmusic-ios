@@ -1,69 +1,70 @@
 import SwiftUI
 import PhotosUI
 import UIKit
+import ImageIO
+import CryptoKit
+
+final class ArtworkCache {
+    static let shared = ArtworkCache()
+    private let cache = NSCache<NSString, UIImage>()
+    private init() { cache.totalCostLimit = 48 * 1024 * 1024; cache.countLimit = 350 }
+    static func fingerprint(_ data: Data?) -> String {
+        guard let data = data else { return "none" }
+        let sample = Data(data.prefix(4096)) + Data(data.suffix(4096))
+        return "\(data.count)-\(SHA256.hash(data: sample))"
+    }
+    func image(_ data: Data?, pixels: Int = 900) -> UIImage? {
+        guard let data = data else { return nil }
+        let key = "\(Self.fingerprint(data))-\(pixels)" as NSString
+        if let image = cache.object(forKey: key) { return image }
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: pixels,
+                kCGImageSourceShouldCacheImmediately: true
+              ] as CFDictionary) else { return nil }
+        let image = UIImage(cgImage: cg)
+        cache.setObject(image, forKey: key, cost: cg.bytesPerRow * cg.height)
+        return image
+    }
+}
+
 
 struct ArtworkView: View {
-    let key: String?
     let data: Data?
     let cornerRadius: CGFloat
-    var size: CGFloat? = nil
+    @State private var cachedImage: UIImage?
 
-    @State private var image: UIImage?
-
-    init(_ key: String?, data: Data? = nil, cornerRadius: CGFloat = 8, size: CGFloat? = nil) {
-        self.key = key
+    init(_ data: Data?, cornerRadius: CGFloat = 8) {
         self.data = data
         self.cornerRadius = cornerRadius
-        self.size = size
     }
 
     var body: some View {
-        GeometryReader { geo in
-            let side = size ?? min(geo.size.width, geo.size.height)
-            ZStack {
-                if let image {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: side, height: side)
-                        .clipped()
-                } else {
+        GeometryReader { geometry in
+        Group {
+            if let image = cachedImage {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else {
+                ZStack {
                     LinearGradient(colors: [.petalPink.opacity(0.9), .petalDeep.opacity(0.95)],
                                    startPoint: .topLeading, endPoint: .bottomTrailing)
                     Image(systemName: "music.note")
-                        .font(.system(size: max(14, side * 0.28), weight: .light))
+                        .font(.system(size: 26, weight: .light))
                         .foregroundColor(.white.opacity(0.85))
                 }
             }
-            .frame(width: side, height: side)
-            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-            .onAppear { loadIfNeeded(pointSize: side) }
-            .onChange(of: key) { _ in image = nil; loadIfNeeded(pointSize: side) }
-            .onChange(of: data) { _ in image = nil; loadIfNeeded(pointSize: side) }
         }
-        .aspectRatio(1, contentMode: .fit)
-    }
-
-    private func loadIfNeeded(pointSize: CGFloat) {
-        guard image == nil else { return }
-        let currentKey = key
-        let currentData = data
-        let px = pointSize
-        DispatchQueue.global(qos: .userInitiated).async {
-            let resolved: UIImage?
-            if let currentKey {
-                resolved = ArtworkStore.shared.image(for: currentKey, pointSize: px)
-            } else if let currentData {
-                resolved = UIImage(data: currentData)
-            } else {
-                resolved = nil
-            }
-            guard let resolved else { return }
-            DispatchQueue.main.async {
-                if self.key == currentKey, self.data == currentData {
-                    self.image = resolved
-                }
-            }
+        .frame(width: geometry.size.width, height: geometry.size.height)
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        .task(id: ArtworkCache.fingerprint(data) + "-" + String(geometry.size.width <= 100 ? 180 : 1000)) {
+            let source = data
+            let pixels = geometry.size.width <= 100 ? 180 : 1000
+            cachedImage = nil
+            let image = await Task.detached(priority: .utility) { ArtworkCache.shared.image(source, pixels: pixels) }.value
+            if !Task.isCancelled { cachedImage = image }
+        }
         }
     }
 }
@@ -76,7 +77,7 @@ struct MiniPlayer: View {
             if let song = player.currentSong {
                 HStack(spacing: 12) {
                     Button { player.showFullPlayer = true } label: {
-                        ArtworkView(song.artworkKey, cornerRadius: 12)
+                        ArtworkView(song.artworkData, cornerRadius: 12)
                             .frame(width: 54, height: 54)
                             .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.08), lineWidth: 1))
                     }
@@ -122,6 +123,7 @@ struct MiniPlayer: View {
                         .stroke(Color.white.opacity(0.08), lineWidth: 1)
                 )
                 .shadow(color: .black.opacity(0.18), radius: 12, y: 6)
+                .transition(.move(edge: .bottom))
             }
         }
         .animation(.easeInOut, value: player.currentSong?.id)
@@ -134,13 +136,13 @@ struct SongRow: View {
     let song: Song
     let context: [Song]
     @State private var editing = false
-    @State private var showingPlaylists = false
+    @State private var playlistRequest: PlaylistAddRequest?
 
     var body: some View {
         HStack(spacing: 12) {
             Button { player.play(song: song, context: context) } label: {
                 HStack(spacing: 12) {
-                    ArtworkView(song.artworkKey).frame(width: 48, height: 48)
+                    ArtworkView(song.artworkData).frame(width: 48, height: 48)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(song.displayTitle).font(.body.weight(.medium)).lineLimit(1)
                         Text("\(song.displayArtist) · \(song.displayAlbum)").font(.caption).foregroundColor(.secondary).lineLimit(1)
@@ -155,7 +157,7 @@ struct SongRow: View {
                     Label(store.isFavorite(song.id) ? L("remove_from_favorites") : L("add_to_favorites"),
                           systemImage: store.isFavorite(song.id) ? "heart.fill" : "heart")
                 }
-                Button { showingPlaylists = true } label: { Label(L("add_to_playlist"), systemImage: "music.note.list") }
+                Button { playlistRequest = PlaylistAddRequest(songIDs: [song.id]) } label: { Label(L("add_to_playlist"), systemImage: "music.note.list") }
                 Button { editing = true } label: { Label(L("edit_metadata"), systemImage: "square.and.pencil") }
                 Button(role: .destructive) { store.delete(song: song) } label: {
                     Label(L("remove_from_library"), systemImage: "trash")
@@ -167,7 +169,7 @@ struct SongRow: View {
             }
         }
         .sheet(isPresented: $editing) { MetadataEditorView(song: song) }
-        .sheet(isPresented: $showingPlaylists) { PlaylistPickerView(songIDs: [song.id]) }
+        .sheet(item: $playlistRequest) { request in PlaylistPickerView(songIDs: request.songIDs) }
     }
 }
 
@@ -195,8 +197,8 @@ struct PhotoPicker: UIViewControllerRepresentable {
             if let provider = results.first?.itemProvider, provider.canLoadObject(ofClass: UIImage.self) {
                 provider.loadObject(ofClass: UIImage.self) { object, _ in
                     if let image = object as? UIImage {
-                        let data = image.jpegData(compressionQuality: 0.9)
-                        DispatchQueue.main.async { self.parent.imageData = data }
+                        let target = self.parent
+                        DispatchQueue.main.async { target.imageData = image.jpegData(compressionQuality: 0.9) }
                     }
                 }
             }

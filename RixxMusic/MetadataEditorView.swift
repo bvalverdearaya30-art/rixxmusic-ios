@@ -30,9 +30,8 @@ struct MetadataEditorView: View {
         _genre = State(initialValue: song.genre)
         _year = State(initialValue: song.year)
         _track = State(initialValue: song.track > 0 ? String(song.track) : "")
-        let existing = ArtworkStore.shared.loadData(for: song.artworkKey)
-        _cover = State(initialValue: existing)
-        _albumCover = State(initialValue: existing)
+        _cover = State(initialValue: song.artworkData)
+        _albumCover = State(initialValue: song.artworkData)
     }
 
     var body: some View {
@@ -42,13 +41,13 @@ struct MetadataEditorView: View {
                     HStack(spacing: 16) {
                         Button { pickerTarget = 0; showingPhotos = true } label: {
                             VStack {
-                                ArtworkView(nil, data: cover, cornerRadius: 10).frame(width: 84, height: 84)
+                                ArtworkView(cover, cornerRadius: 10).frame(width: 84, height: 84)
                                 Text(L("choose_photo")).font(.caption2)
                             }
                         }
                         Button { pickerTarget = 1; showingPhotos = true } label: {
                             VStack {
-                                ArtworkView(nil, data: albumCover, cornerRadius: 10).frame(width: 84, height: 84)
+                                ArtworkView(albumCover, cornerRadius: 10).frame(width: 84, height: 84)
                                 Text(L("album_artwork")).font(.caption2)
                             }
                         }
@@ -118,18 +117,16 @@ struct MetadataEditorView: View {
         updated.genre = genre.trimmingCharacters(in: .whitespaces)
         updated.year = year.trimmingCharacters(in: .whitespaces)
         updated.track = Int(track) ?? 0
-        var extra = updated.extraMetadata ?? [:]
-        // Preserve ID3 fields the editor doesn't expose; writer will persist them.
-        updated.extraMetadata = extra
-        store.update(song: updated, artworkData: cover)
+        updated.artworkData = cover
+        store.update(song: updated)
         if applyToAlbum {
-            let albumArt = albumCover ?? cover
             for other in store.library.songs where other.album == song.album && other.id != song.id {
                 var copy = other
-                store.update(song: copy, artworkData: albumArt)
+                copy.artworkData = albumCover ?? cover
+                store.update(song: copy)
             }
         }
-        if player.currentSong?.id == song.id { player.currentSong = store.song(withID: song.id) ?? updated }
+        if player.currentSong?.id == song.id { player.currentSong = updated }
         message = L("edited_note")
     }
 

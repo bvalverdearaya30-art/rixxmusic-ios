@@ -76,7 +76,6 @@
 "now_playing" = "Now playing";
 "played_from" = "Played from";
 "clear_queue" = "Clear queue";
-"clear_upcoming" = "Clear upcoming";
 "remove" = "Remove";
 "off" = "Off";
 "all" = "All";
@@ -87,3 +86,14 @@
 
 "search_songs" = "Search songs";
 "search_albums" = "Search albums";
+
+"select_multiple_songs" = "Select multiple";
+"select_all_songs" = "Select all songs";
+"deselect_all_songs" = "Deselect all";
+"device_volume" = "Device volume";
+
+"playlist_no_new_songs" = "There are no new songs to add to this playlist.";
+
+"queue_search" = "Search to play next";
+"queue_search_hint" = "Search for a song, artist or album and tap a song to play it next.";
+"clear_search" = "Clear search";

@@ -6,7 +6,7 @@ cd "$ROOT"
 
 DERIVED="$ROOT/build/DerivedData"
 PAYLOAD="$ROOT/build/Payload"
-IPA="$ROOT/build/RixxMusic_1.0.7_unsigned.ipa"
+IPA="$ROOT/build/RixxMusic_1.0.8_unsigned.ipa"
 
 rm -rf "$ROOT/build/DerivedData" "$PAYLOAD" "$IPA"
 mkdir -p "$PAYLOAD"

@@ -1,18 +1,16 @@
 import SwiftUI
 import UIKit
+import MediaPlayer
 
 struct FullPlayerView: View {
     @EnvironmentObject var player: AudioEngine
     @EnvironmentObject var store: LibraryStore
-    @State private var dragging: Double?
     @State private var showQueue = false
     @State private var showEqualizer = false
-    @State private var showPlaylists = false
+    @State private var playlistRequest: PlaylistAddRequest?
     @State private var editingSong: Song?
 
     private var song: Song? { player.currentSong }
-    private var maxDuration: Double { max(1, player.duration > 0 ? player.duration : (song?.duration ?? 1)) }
-    private var elapsed: Double { min(maxDuration, max(0, dragging ?? player.progress)) }
 
     var body: some View {
         GeometryReader { geo in
@@ -23,17 +21,23 @@ struct FullPlayerView: View {
                         VStack(spacing: 0) {
                             Button { player.showFullPlayer = false } label: {
                                 Capsule().fill(Color.white.opacity(0.48)).frame(width: 34, height: 5)
-                                    .frame(width: 70, height: 25)
-                            }.accessibilityLabel(Text("Cerrar reproductor"))
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 25)
+                                    .contentShape(Rectangle())
+                            }
+                            .accessibilityLabel(Text("Cerrar reproductor"))
+                            .simultaneousGesture(dismissDrag)
                             let side = max(100, min(geo.size.width * 0.80, geo.size.height * 0.43))
-                            ArtworkView(song.artworkKey, cornerRadius: 16)
+                            ArtworkView(song.artworkData, cornerRadius: 16)
                                 .frame(width: side, height: side)
                                 .shadow(color: .black.opacity(0.28), radius: 20, y: 10)
                                 .padding(.top, 8)
                                 .padding(.bottom, 20)
+                                .contentShape(Rectangle())
+                                .simultaneousGesture(dismissDrag)
                             HStack(spacing: 12) {
                                 VStack(alignment: .leading, spacing: 4) {
-                                    Text(song.displayTitle).font(.system(size: 23, weight: .bold)).lineLimit(2)
+                                    Text(song.displayTitle).font(.system(size: 17, weight: .semibold)).lineLimit(2)
                                     Text(song.displayArtist).font(.system(size: 19)).foregroundColor(.white.opacity(0.75)).lineLimit(2)
                                 }
                                 Spacer(minLength: 0)
@@ -46,23 +50,14 @@ struct FullPlayerView: View {
                                 Menu {
                                     Button { showEqualizer = true } label: { Label("Ecualizador", systemImage: "slider.vertical.3") }
                                     Button { editingSong = song } label: { Label(L("edit_metadata"), systemImage: "square.and.pencil") }
-                                    Button { showPlaylists = true } label: { Label(L("add_to_playlist"), systemImage: "music.note.list") }
+                                    Button { playlistRequest = PlaylistAddRequest(songIDs: [song.id]) } label: { Label(L("add_to_playlist"), systemImage: "music.note.list") }
                                     Button { player.playNext(song: song) } label: { Label(L("play_next"), systemImage: "text.insert") }
                                 } label: {
                                     Image(systemName: "ellipsis").font(.system(size: 18, weight: .bold))
                                         .frame(width: 36, height: 36).background(.white.opacity(0.17), in: Circle())
                                 }.accessibilityLabel(Text("Más opciones"))
                             }
-                            VStack(spacing: 2) {
-                                PlayerTrackSlider(value: Binding(get: { elapsed }, set: { dragging = $0 }), maximum: maxDuration, thumb: false, onEditingChanged: { editing in
-                                    if !editing, let value = dragging { player.seek(to: value); dragging = nil }
-                                })
-                                HStack {
-                                    Text(formattedTime(elapsed))
-                                    Spacer()
-                                    Text("-" + formattedTime(maxDuration - elapsed))
-                                }.font(.caption2.monospacedDigit()).foregroundColor(.white.opacity(0.65))
-                            }.padding(.top, 19)
+                            PlaybackProgressView(clock: player.clock, player: player).padding(.top, 19)
                             HStack {
                                 Button { player.previous() } label: { Image(systemName: "backward.fill").font(.system(size: 34)) }
                                     .frame(maxWidth: .infinity).accessibilityLabel(Text("Anterior"))
@@ -71,14 +66,7 @@ struct FullPlayerView: View {
                                 Button { player.next() } label: { Image(systemName: "forward.fill").font(.system(size: 34)) }
                                     .frame(maxWidth: .infinity).accessibilityLabel(Text("Siguiente"))
                             }.frame(height: 100)
-                            HStack(spacing: 10) {
-                                Image(systemName: "speaker.fill")
-                                PlayerTrackSlider(value: Binding(get: { Double(player.volume) }, set: { value in
-                                    player.volume = Float(value)
-                                    store.updateSettings { $0.volume = Float(value) }
-                                }), maximum: 1, thumb: true).accessibilityLabel(Text("Volumen"))
-                                Image(systemName: "speaker.wave.3.fill")
-                            }.foregroundColor(.white.opacity(0.75))
+                            PlaybackVolumeView()
                             HStack {
                                 Button { cycleRepeat() } label: {
                                     Image(systemName: player.repeatMode == .one ? "repeat.1" : "repeat")
@@ -97,23 +85,49 @@ struct FullPlayerView: View {
                         .padding(.horizontal, max(24, geo.size.width * 0.08)).padding(.bottom, 14)
                         .frame(minHeight: geo.size.height, alignment: .center)
                     }
-                } else { Text(L("no_songs")) }
+                } else {
+                    VStack(spacing: 16) {
+                        Button { player.showFullPlayer = false } label: {
+                            Capsule().fill(Color.white.opacity(0.48)).frame(width: 34, height: 5)
+                                .frame(maxWidth: .infinity).frame(height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .accessibilityLabel(Text("Cerrar reproductor"))
+                        .simultaneousGesture(dismissDrag)
+                        Text(L("no_songs"))
+                        Spacer()
+                    }
+                }
             }
         }
         .foregroundColor(.white)
         .buttonStyle(.plain)
         .preferredColorScheme(.dark)
+        .statusBarHidden(false)
         .sheet(isPresented: $showQueue) { QueueView() }
         .sheet(isPresented: $showEqualizer) { NavigationView { EqualizerView().toolbar { ToolbarItem(placement: .confirmationAction) { Button(L("done")) { showEqualizer = false } } } }.navigationViewStyle(.stack) }
-        .sheet(isPresented: $showPlaylists) { if let song { PlaylistPickerView(songIDs: [song.id]) } }
+        .sheet(item: $playlistRequest) { request in PlaylistPickerView(songIDs: request.songIDs) }
         .sheet(item: $editingSong) { song in MetadataEditorView(song: song) }
+    }
+
+    // Only the header and artwork accept the dismissal gesture. Playback sliders
+    // and buttons retain their original gestures, and audio is not stopped.
+    private var dismissDrag: some Gesture {
+        DragGesture(minimumDistance: 15, coordinateSpace: .global)
+            .onEnded { value in
+                let y = value.translation.height
+                let x = abs(value.translation.width)
+                if y > 55 && y > x * 1.3 {
+                    player.showFullPlayer = false
+                }
+            }
     }
 
     private var backgroundArtwork: some View {
         GeometryReader { geo in
             ZStack {
                 Color.black
-                if let key = song?.artworkKey, let image = ArtworkStore.shared.image(for: key, pointSize: max(geo.size.width, geo.size.height) / 6) {
+                if let data = song?.artworkData, let image = ArtworkCache.shared.image(data, pixels: 400) {
                     Image(uiImage: image).resizable().scaledToFill()
                         .frame(width: geo.size.width, height: geo.size.height)
                         .clipped().blur(radius: 55).scaleEffect(1.35).opacity(0.85)
@@ -126,7 +140,9 @@ struct FullPlayerView: View {
     }
 
     private func toggleShuffle() {
-        player.setShuffle(!player.shuffle)
+        let value = !player.shuffle
+        player.setShuffle(value)
+        store.updateSettings { $0.shuffle = value }
     }
 
     private func cycleRepeat() {
@@ -136,65 +152,182 @@ struct FullPlayerView: View {
     }
 }
 
+private struct PlaybackProgressView: View {
+    @ObservedObject var clock: PlaybackClock
+    let player: AudioEngine
+    @State private var dragging: Double?
+    private var maximum: Double { max(1, clock.duration) }
+    private var elapsed: Double { min(maximum, max(0, dragging ?? clock.progress)) }
+    var body: some View {
+        VStack(spacing: 2) {
+            PlayerTrackSlider(value: Binding(get: { elapsed }, set: { dragging = $0 }), maximum: maximum, thumb: false, onEditingChanged: { editing in
+                if !editing, let value = dragging { player.seek(to: value); dragging = nil }
+            })
+            HStack { Text(formattedTime(elapsed)); Spacer(); Text("-" + formattedTime(maximum - elapsed)) }
+                .font(.caption2.monospacedDigit()).foregroundColor(.white.opacity(0.65))
+        }
+    }
+}
+
+private struct PlaybackVolumeView: View {
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "speaker.fill")
+            SystemVolumeSlider()
+                .frame(height: 28)
+                .accessibilityLabel(Text(L("device_volume")))
+            Image(systemName: "speaker.wave.3.fill")
+        }.foregroundColor(.white.opacity(0.75))
+    }
+}
+
+// The public iOS control adjusts the active route's system media volume and
+// follows hardware buttons. No private slider lookup or synthetic events.
+private struct SystemVolumeSlider: UIViewRepresentable {
+    func makeUIView(context: Context) -> MPVolumeView {
+        let view = MPVolumeView(frame: .zero)
+        view.showsVolumeSlider = true
+        view.showsRouteButton = false
+        view.tintColor = .white
+        // Keep the native system-volume control, but render only its track.
+        let transparentThumb = UIGraphicsImageRenderer(size: CGSize(width: 1, height: 1)).image { _ in }
+        view.setVolumeThumbImage(transparentThumb, for: .normal)
+        view.setVolumeThumbImage(transparentThumb, for: .highlighted)
+        view.setVolumeThumbImage(transparentThumb, for: .selected)
+        view.setVolumeThumbImage(transparentThumb, for: .disabled)
+        view.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return view
+    }
+
+    func updateUIView(_ uiView: MPVolumeView, context: Context) {}
+}
+
 struct QueueView: View {
     @EnvironmentObject var player: AudioEngine
     @Environment(\.presentationMode) private var presentation
+    @State private var editing: EditMode = .active
+    @State private var showSongSearch = false
 
     var body: some View {
         NavigationView {
             List {
-                ForEach(Array(player.queue.enumerated()), id: \.element.id) { index, song in
-                    HStack(spacing: 10) {
-                        ArtworkView(song.artworkKey).frame(width: 40, height: 40)
-                        VStack(alignment: .leading) {
-                            Text(song.displayTitle).font(.subheadline).lineLimit(1)
-                            Text(song.displayArtist).font(.caption).foregroundColor(.secondary).lineLimit(1)
-                        }
-                        Spacer(minLength: 8)
-                        if index == player.currentIndex {
-                            Image(systemName: "waveform").foregroundColor(.petalPink)
-                                .frame(width: 28)
-                        } else {
-                            Button { player.removeFromQueue(id: song.id) } label: {
-                                Image(systemName: "xmark.circle.fill")
-                                    .foregroundColor(.secondary.opacity(0.7))
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        Image(systemName: "line.3.horizontal")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundColor(.secondary)
-                            .frame(width: 30, height: 34)
+                if let song = player.currentSong {
+                    Section("Reproduciendo ahora") { queueRow(song, current: true) }
+                }
+                Section("A continuación") {
+                    ForEach((min(player.currentIndex + 1, player.queue.count))..<player.queue.count, id: \.self) { index in
+                        queueRow(player.queue[index], current: false)
                             .contentShape(Rectangle())
-                            .accessibilityLabel(Text("Reordenar"))
+                            .onTapGesture { if !editing.isEditing { player.selectQueueIndex(index); presentation.wrappedValue.dismiss() } }
                     }
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        let selected = song
-                        player.currentIndex = index
-                        player.play(song: selected, context: player.queue)
-                        presentation.wrappedValue.dismiss()
+                    .onMove { offsets, destination in player.moveUpcoming(from: offsets, to: destination) }
+                    .onDelete { offsets in
+                        let first = player.currentIndex + 1
+                        for index in offsets.sorted(by: >) { player.removeUpcoming(at: first + index) }
                     }
                 }
-                .onMove(perform: move)
             }
-            .environment(\.editMode, .constant(.active))
+            .environment(\.editMode, $editing)
             .navigationTitle(L("queue"))
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L("clear_upcoming")) { player.clearUpcoming() }
-                        .disabled(player.currentIndex + 1 >= player.queue.count)
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button { showSongSearch = true } label: {
+                        Image(systemName: "magnifyingglass")
+                    }
+                    .accessibilityLabel(Text(L("queue_search")))
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(L("done")) { presentation.wrappedValue.dismiss() }
-                }
+                ToolbarItem(placement: .confirmationAction) { Button(L("done")) { presentation.wrappedValue.dismiss() } }
             }
+        }.navigationViewStyle(.stack)
+        .sheet(isPresented: $showSongSearch) { QueueSongSearchView() }
+    }
+    private func queueRow(_ song: Song, current: Bool) -> some View {
+        HStack(spacing: 10) {
+            ArtworkView(song.artworkData).frame(width: 40, height: 40)
+            VStack(alignment: .leading) {
+                Text(song.displayTitle).font(.subheadline)
+                Text(song.displayArtist).font(.caption).foregroundColor(.secondary)
+            }
+            Spacer()
+            if current { Image(systemName: "waveform").foregroundColor(.petalPink) }
         }
-        .navigationViewStyle(.stack)
+    }
+}
+
+// Search the complete library without leaving the queue or changing playback.
+private struct QueueSongSearchView: View {
+    @EnvironmentObject private var store: LibraryStore
+    @EnvironmentObject private var player: AudioEngine
+    @Environment(\.dismiss) private var dismiss
+    @FocusState private var searchFocused: Bool
+    @State private var query = ""
+
+    private var results: [Song] {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !term.isEmpty else { return [] }
+        return store.sortedSongs().filter { song in
+            [song.displayTitle, song.displayArtist, song.displayAlbum, song.originalName]
+                .contains { $0.localizedStandardContains(term) }
+        }
     }
 
-    private func move(from source: IndexSet, to destination: Int) {
-        player.moveQueue(from: source, to: destination)
+    var body: some View {
+        NavigationView {
+            VStack(spacing: 0) {
+                HStack(spacing: 10) {
+                    Image(systemName: "magnifyingglass").foregroundColor(.secondary)
+                    TextField(L("search_songs"), text: $query)
+                        .focused($searchFocused)
+                        .submitLabel(.search)
+                        .autocorrectionDisabled()
+                    if !query.isEmpty {
+                        Button { query = "" } label: {
+                            Image(systemName: "xmark.circle.fill").foregroundColor(.secondary)
+                        }.accessibilityLabel(Text(L("clear_search")))
+                    }
+                }
+                .padding(12)
+                .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
+                .padding()
+                let matches = results
+                if matches.isEmpty {
+                    Text(L(query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "queue_search_hint" : "no_results"))
+                        .foregroundColor(.secondary).padding()
+                    Spacer()
+                } else {
+                    List(matches) { song in
+                        Button {
+                            player.playNext(song: song)
+                            dismiss()
+                        } label: {
+                            HStack(spacing: 10) {
+                                ArtworkView(song.artworkData).frame(width: 40, height: 40)
+                                VStack(alignment: .leading) {
+                                    Text(song.displayTitle).font(.subheadline).foregroundColor(.primary)
+                                    Text(song.displayArtist).font(.caption).foregroundColor(.secondary)
+                                }
+                                Spacer()
+                                Image(systemName: "text.insert").foregroundColor(.petalPink)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint(Text(L("play_next")))
+                    }
+                    .listStyle(.plain)
+                }
+            }
+            .navigationTitle(L("queue_search"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L("cancel")) { dismiss() }
+                }
+            }
+            .onAppear { searchFocused = true }
+        }
+        .navigationViewStyle(.stack)
     }
 }
 

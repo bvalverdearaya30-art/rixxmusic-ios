@@ -57,6 +57,19 @@ final class RixxMusicTests: XCTestCase {
         XCTAssertEqual(tagged.suffix(audio.count), audio)
     }
 
+    func testID3WriterInPlacePreservesAudioAndUpdatesFile() throws {
+        let dir = try tempDirectory()
+        let url = dir.appendingPathComponent("in-place.mp3")
+        let audio = Data([0x21, 0x22, 0x23, 0x24, 0x25])
+        try audio.write(to: url)
+
+        try ID3TagWriter.write(url: url, song: makeSong(), inPlace: true)
+
+        let saved = try Data(contentsOf: url)
+        XCTAssertEqual(MP3Tags.read(url).text["TIT2"], "Prueba")
+        XCTAssertEqual(saved.suffix(audio.count), audio)
+    }
+
     func testID3WriterReplacesExistingTagsWithoutChangingAudioBytes() throws {
         let dir = try tempDirectory()
         let url = dir.appendingPathComponent("song.mp3")

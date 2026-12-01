@@ -3,7 +3,7 @@
 /// Writes ID3v2.4 tags at the beginning of an MP3 without touching audio frames.
 /// The audio payload is preserved byte-for-byte after the tag.
 enum ID3TagWriter {
-    static func write(url: URL, song: Song) throws -> MP3Tags.Tags {
+    static func write(url: URL, song: Song, inPlace: Bool = false) throws -> MP3Tags.Tags {
         let fm = FileManager.default
         let original: Data
         do {
@@ -66,21 +66,31 @@ enum ID3TagWriter {
             result = tag + audio
         }
 
-        // Atomic write: write temp, then replace/move.
-        let tmp = url.deletingLastPathComponent().appendingPathComponent(".rixx_id3_\(UUID().uuidString).tmp")
-        do {
-            try result.write(to: tmp, options: .atomic)
-            if fm.fileExists(atPath: url.path) {
-                _ = try fm.replaceItemAt(url, withItemAt: tmp, backupItemName: nil, options: .usingNewMetadataOnly)
-            } else {
-                try fm.moveItem(at: tmp, to: url)
-            }
-        } catch {
-            try? fm.removeItem(at: tmp)
+        if inPlace {
+            // Security-scoped files from the Files app must be modified in place.
+            // Replacing them with a temp file only changes the app's sandbox copy.
             do {
-                try result.write(to: url, options: .atomic)
+                try result.write(to: url)
             } catch {
                 throw ID3TagWriterError.writeFailed(url, error)
+            }
+        } else {
+            // Atomic write for files owned by the app's Music directory.
+            let tmp = url.deletingLastPathComponent().appendingPathComponent(".rixx_id3_\(UUID().uuidString).tmp")
+            do {
+                try result.write(to: tmp, options: .atomic)
+                if fm.fileExists(atPath: url.path) {
+                    _ = try fm.replaceItemAt(url, withItemAt: tmp, backupItemName: nil, options: .usingNewMetadataOnly)
+                } else {
+                    try fm.moveItem(at: tmp, to: url)
+                }
+            } catch {
+                try? fm.removeItem(at: tmp)
+                do {
+                    try result.write(to: url, options: .atomic)
+                } catch {
+                    throw ID3TagWriterError.writeFailed(url, error)
+                }
             }
         }
 

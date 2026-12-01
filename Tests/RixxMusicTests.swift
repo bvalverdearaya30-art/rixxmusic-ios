@@ -153,10 +153,13 @@ final class RixxMusicTests: XCTestCase {
     func testID3v24FooterDoesNotTruncateAudioWhenRewriting() throws {
         let audio = Data([0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88,
                           0x99, 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff, 0x00])
+        // ID3v2.4 header size excludes the header and footer but includes frames.
         var mp3 = Data("ID3".utf8)
-        mp3.append(contentsOf: [4, 0, 0x10, 0, 0, 0, 10])
+        mp3.append(contentsOf: [4, 0, 0x10, 0, 0, 0, 11])
+        mp3.append(contentsOf: Array("TIT2".utf8))
+        mp3.append(contentsOf: [0, 0, 0, 1, 0, 0, 3]) // one-byte UTF-8 frame
         mp3.append(contentsOf: Array("3DI".utf8))
-        mp3.append(contentsOf: [4, 0, 0x10, 0, 0, 0, 10])
+        mp3.append(contentsOf: [4, 0, 0x10, 0, 0, 0, 11])
         mp3.append(audio)
 
         let url = try tempDirectory().appendingPathComponent("footer.mp3")

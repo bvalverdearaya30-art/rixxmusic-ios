@@ -13,6 +13,18 @@ final class ArtworkCache {
         let sample = Data(data.prefix(4096)) + Data(data.suffix(4096))
         return "\(data.count)-\(SHA256.hash(data: sample))"
     }
+    static func aspectRatio(_ data: Data?) -> CGFloat {
+        guard let data,
+              let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.doubleValue,
+              let height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.doubleValue,
+              width > 0, height > 0 else { return 1 }
+        let orientation = (properties[kCGImagePropertyOrientation] as? NSNumber)?.intValue ?? 1
+        let isRotated = (5...8).contains(orientation)
+        return isRotated ? CGFloat(height / width) : CGFloat(width / height)
+    }
+
     func image(_ data: Data?, pixels: Int = 900) -> UIImage? {
         guard let data = data else { return nil }
         let key = "\(Self.fingerprint(data))-\(pixels)" as NSString
@@ -34,18 +46,20 @@ final class ArtworkCache {
 struct ArtworkView: View {
     let data: Data?
     let cornerRadius: CGFloat
+    let contentMode: ContentMode
     @State private var cachedImage: UIImage?
 
-    init(_ data: Data?, cornerRadius: CGFloat = 8) {
+    init(_ data: Data?, cornerRadius: CGFloat = 8, contentMode: ContentMode = .fill) {
         self.data = data
         self.cornerRadius = cornerRadius
+        self.contentMode = contentMode
     }
 
     var body: some View {
         GeometryReader { geometry in
         Group {
             if let image = cachedImage {
-                Image(uiImage: image).resizable().scaledToFill()
+                Image(uiImage: image).resizable().aspectRatio(contentMode: contentMode)
             } else {
                 ZStack {
                     LinearGradient(colors: [.petalPink.opacity(0.9), .petalDeep.opacity(0.95)],
@@ -192,8 +206,8 @@ struct CollectionDetailHeader: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ArtworkView(artworkData, cornerRadius: 4)
-                .aspectRatio(4 / 3, contentMode: .fit)
+            ArtworkView(artworkData, cornerRadius: 4, contentMode: .fit)
+                .aspectRatio(ArtworkCache.aspectRatio(artworkData), contentMode: .fit)
                 .frame(maxWidth: .infinity)
 
             Text(title)

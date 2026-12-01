@@ -533,6 +533,13 @@ final class LibraryStore: ObservableObject {
         var writeResult: Result<(tags: MP3Tags.Tags, fileHash: String), Error>?
         coordinator.coordinate(writingItemAt: sourceURL, options: .forReplacing, error: &coordinationError) { coordinatedURL in
             writeResult = Result {
+                guard let currentHash = fileHash(coordinatedURL) else {
+                    throw LibraryStoreError.sourceWriteCoordinationFailed(L("metadata_source_hash_failed"))
+                }
+                // For store-managed external originals, enforce hash match to avoid overwriting a different file.
+                if self.externalSourceSongIDs.contains(song.id), currentHash != song.fileHash {
+                    throw LibraryStoreError.sourceFileMismatch
+                }
                 let tags = try ID3TagWriter.write(url: coordinatedURL, song: song)
                 guard let updatedHash = fileHash(coordinatedURL) else {
                     throw LibraryStoreError.sourceWriteCoordinationFailed(L("metadata_source_hash_failed"))
@@ -755,4 +762,6 @@ final class LibraryStore: ObservableObject {
         save()
     }
 }
+
+
 

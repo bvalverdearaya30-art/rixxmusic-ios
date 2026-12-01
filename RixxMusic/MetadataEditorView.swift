@@ -212,8 +212,10 @@ struct MetadataEditorView: View {
         if let sourceWriteError = result.sourceWriteError {
             showOriginalRelinkButton = true
             message = "\(L("metadata_saved_local_only"))\n\(sourceWriteError.localizedDescription)"
+        } else if result.updatedExternalOriginal {
+            message = "Metadatos guardados en el archivo MP3 original y en la biblioteca. La calidad del audio no cambia"
         } else {
-            message = result.updatedExternalOriginal ? L("edited_note") : L("metadata_saved_managed_file")
+            message = L("metadata_saved_managed_file")
         }
         if !albumSourceWarnings.isEmpty {
             message += "\n\n\(L("metadata_album_source_partial_failure"))\n\(albumSourceWarnings.joined(separator: "\n"))"

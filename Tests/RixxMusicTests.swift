@@ -21,6 +21,17 @@ final class RixxMusicTests: XCTestCase {
         return url
     }
 
+    private func occurrences(of marker: Data, in data: Data) -> Int {
+        let bytes = [UInt8](data)
+        let pattern = [UInt8](marker)
+        guard !pattern.isEmpty, bytes.count >= pattern.count else { return 0 }
+        var count = 0
+        for index in 0...(bytes.count - pattern.count) {
+            if Array(bytes[index..<(index + pattern.count)]) == pattern { count += 1 }
+        }
+        return count
+    }
+
     func testAccentColorDefaultsAndPersistsAcrossSettingsEncoding() throws {
         let previousSettings = Data(#"{"theme":"dark"}"#.utf8)
         let migrated = try JSONDecoder().decode(AppSettings.self, from: previousSettings)
@@ -68,6 +79,28 @@ final class RixxMusicTests: XCTestCase {
         let saved = try Data(contentsOf: url)
         XCTAssertEqual(MP3Tags.read(url).text["TIT2"], "Prueba")
         XCTAssertEqual(saved.suffix(audio.count), audio)
+    }
+
+    func testTenConsecutiveMetadataEditsAreWrittenInPlaceWithoutDuplicates() throws {
+        let dir = try tempDirectory()
+        let url = dir.appendingPathComponent("repeated.mp3")
+        let audio = Data([0x31, 0x32, 0x33, 0x34, 0x35, 0x36])
+        try audio.write(to: url)
+
+        var song = makeSong()
+        song.artworkData = nil
+        let marker = Data("ID3".utf8)
+
+        for index in 1...10 {
+            song.title = "Edición \(index)"
+            try ID3TagWriter.write(url: url, song: song, inPlace: true)
+
+            let saved = try Data(contentsOf: url)
+            XCTAssertEqual(String(data: saved.prefix(3), encoding: .ascii), "ID3")
+            XCTAssertEqual(occurrences(of: marker, in: saved), 1)
+            XCTAssertEqual(MP3Tags.read(url).text["TIT2"], "Edición \(index)")
+            XCTAssertEqual(saved.suffix(audio.count), audio)
+        }
     }
 
     func testID3WriterReplacesExistingTagsWithoutChangingAudioBytes() throws {

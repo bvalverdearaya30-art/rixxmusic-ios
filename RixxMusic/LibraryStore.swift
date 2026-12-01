@@ -531,7 +531,7 @@ final class LibraryStore: ObservableObject {
         let coordinator = NSFileCoordinator(filePresenter: nil)
         var coordinationError: NSError?
         var writeResult: Result<(tags: MP3Tags.Tags, fileHash: String), Error>?
-        coordinator.coordinate(writingItemAt: sourceURL, options: .forWriting, error: &coordinationError) { coordinatedURL in
+        coordinator.coordinate(writingItemAt: sourceURL, options: [], error: &coordinationError) { coordinatedURL in
             writeResult = Result {
                 guard let currentHash = fileHash(coordinatedURL) else {
                     throw LibraryStoreError.sourceWriteCoordinationFailed(L("metadata_source_hash_failed"))

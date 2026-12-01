@@ -52,6 +52,7 @@
 "cancel" = "Cancelar";
 "delete" = "Eliminar";
 "remove_from_library" = "Eliminar de la biblioteca";
+"remove_from_playlist" = "Eliminar de la lista de reproducción";
 "play_next" = "Reproducir a continuación";
 "add_to_playlist" = "Añadir a playlist";
 "add_to_favorites" = "Añadir a favoritos";

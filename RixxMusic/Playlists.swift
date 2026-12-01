@@ -69,6 +69,8 @@ struct PlaylistDetailView: View {
     }
     @State private var editor: Editor?
     @State private var coverData: Data?
+    @State private var playlistRequest: PlaylistAddRequest?
+    @State private var editingSong: Song?
 
     private var playlist: Playlist? { store.library.playlists.first { $0.id == playlistID } }
     private var songs: [Song] {
@@ -120,20 +122,23 @@ struct PlaylistDetailView: View {
                                 }
                                 .buttonStyle(.plain)
                                 Menu {
-                                    Button(L("rename")) {
-                                        renameText = playlist.name
-                                        showingRename = true
+                                    Button { player.playNext(song: song) } label: {
+                                        Label(L("play_next"), systemImage: "text.insert")
                                     }
-                                    Button(L("artwork")) {
-                                        coverData = playlist.artworkData
-                                        editor = .cover
+                                    Button { store.toggleFavorite(song.id) } label: {
+                                        Label(store.isFavorite(song.id) ? L("remove_from_favorites") : L("add_to_favorites"),
+                                              systemImage: store.isFavorite(song.id) ? "heart.fill" : "heart")
                                     }
-                                    Button(L("select_songs")) { editor = .songs }
-                                    Divider()
+                                    Button { playlistRequest = PlaylistAddRequest(songIDs: [song.id]) } label: {
+                                        Label(L("add_to_playlist"), systemImage: "music.note.list")
+                                    }
+                                    Button { editingSong = song } label: {
+                                        Label(L("edit_metadata"), systemImage: "square.and.pencil")
+                                    }
                                     Button(role: .destructive) {
                                         store.remove(songID: song.id, fromPlaylist: playlist.id)
                                     } label: {
-                                        Label(L("remove"), systemImage: "trash")
+                                        Label(L("remove_from_playlist"), systemImage: "trash")
                                     }
                                 } label: {
                                     Image(systemName: "ellipsis").font(.headline).foregroundColor(.secondary).frame(width: 30, height: 30)
@@ -197,6 +202,12 @@ struct PlaylistDetailView: View {
             case .songs:
                 PlaylistSongPickerView(playlistID: playlistID)
             }
+        }
+        .sheet(item: $playlistRequest) { request in
+            PlaylistPickerView(songIDs: request.songIDs)
+        }
+        .sheet(item: $editingSong) { song in
+            MetadataEditorView(song: song)
         }
     }
 }

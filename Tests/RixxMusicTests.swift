@@ -411,4 +411,36 @@ final class RixxMusicTests: XCTestCase {
         XCTAssertEqual(restored.library?.favoriteIDs, [song.id])
         XCTAssertEqual(restored.songsRestored, 1)
     }
+
+    func testRemovingSongFromPlaylistKeepsLibraryFavoritesAndOtherPlaylists() throws {
+        let store = LibraryStore.shared
+        let snapshot = store.library
+        defer {
+            store.library = snapshot
+            store.save()
+        }
+
+        let songAID = UUID().uuidString
+        let songBID = UUID().uuidString
+        let firstPlaylistID = UUID().uuidString
+        let secondPlaylistID = UUID().uuidString
+        let songA = makeSong(fileName: "\(songAID).mp3", id: songAID)
+        let songB = makeSong(fileName: "\(songBID).mp3", id: songBID)
+
+        store.library.songs.append(contentsOf: [songA, songB])
+        store.library.favoriteIDs.append(songAID)
+        store.library.playlists.append(contentsOf: [
+            Playlist(id: firstPlaylistID, name: "Primera", artworkData: nil, songIDs: [songAID, songBID], dateCreated: 0),
+            Playlist(id: secondPlaylistID, name: "Segunda", artworkData: nil, songIDs: [songAID], dateCreated: 0)
+        ])
+
+        store.remove(songID: songAID, fromPlaylist: firstPlaylistID)
+
+        let first = try XCTUnwrap(store.library.playlists.first { $0.id == firstPlaylistID })
+        let second = try XCTUnwrap(store.library.playlists.first { $0.id == secondPlaylistID })
+        XCTAssertEqual(first.songIDs, [songBID])
+        XCTAssertEqual(second.songIDs, [songAID])
+        XCTAssertTrue(store.library.favoriteIDs.contains(songAID))
+        XCTAssertTrue(store.library.songs.contains { $0.id == songAID })
+    }
 }

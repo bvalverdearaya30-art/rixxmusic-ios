@@ -63,7 +63,12 @@ final class RixxMusicTests: XCTestCase {
         try audio.write(to: url)
 
         var original = makeSong()
-        original.extraMetadata = ["publisher": "Rixx Records"]
+        original.extraMetadata = [
+            "publisher": "Rixx Records",
+            "albumArtist": "Artista del álbum",
+            "composer": "Compositor",
+            "disc": "2"
+        ]
         try ID3TagWriter.write(url: url, song: original)
 
         var withID3v1 = try Data(contentsOf: url)
@@ -87,8 +92,75 @@ final class RixxMusicTests: XCTestCase {
         XCTAssertEqual(tags.text["TDRC"], original.year)
         XCTAssertEqual(tags.text["TRCK"], String(original.track))
         XCTAssertEqual(tags.text["publisher"], "Rixx Records")
+        XCTAssertEqual(tags.text["TPE2"], "Artista del álbum")
+        XCTAssertEqual(tags.text["TCOM"], "Compositor")
+        XCTAssertEqual(tags.text["TPOS"], "2")
         XCTAssertEqual(tags.artwork, original.artworkData)
         XCTAssertNil(saved.range(of: Data("TAG".utf8)))
+    }
+
+    func testID3v23TagsCanBeReadAndRewrittenWithoutChangingAudio() throws {
+        var frames = Data()
+        func appendFrame(_ id: String, value: String, to data: inout Data) {
+            var payload = Data([0])
+            payload.append(contentsOf: value.utf8)
+            data.append(contentsOf: id.utf8)
+            data.append(contentsOf: [
+                UInt8((payload.count >> 24) & 0xff),
+                UInt8((payload.count >> 16) & 0xff),
+                UInt8((payload.count >> 8) & 0xff),
+                UInt8(payload.count & 0xff),
+                0, 0
+            ])
+            data.append(payload)
+        }
+        appendFrame("TIT2", value: "Título anterior", to: &frames)
+        appendFrame("TPE1", value: "Artista anterior", to: &frames)
+
+        var mp3 = Data("ID3".utf8)
+        mp3.append(contentsOf: [
+            3, 0, 0,
+            UInt8((frames.count >> 21) & 0x7f),
+            UInt8((frames.count >> 14) & 0x7f),
+            UInt8((frames.count >> 7) & 0x7f),
+            UInt8(frames.count & 0x7f)
+        ])
+        mp3.append(frames)
+        let audio = Data([0x11, 0x22, 0x33, 0x44])
+        mp3.append(audio)
+
+        let url = try tempDirectory().appendingPathComponent("legacy.mp3")
+        try mp3.write(to: url)
+        XCTAssertEqual(MP3Tags.read(url).text["TIT2"], "Título anterior")
+        XCTAssertEqual(MP3Tags.read(url).text["TPE1"], "Artista anterior")
+
+        var song = makeSong()
+        song.title = "Título actualizado"
+        song.artist = "Artista actualizado"
+        let tags = try ID3TagWriter.write(url: url, song: song)
+        let saved = try Data(contentsOf: url)
+        XCTAssertEqual(saved[3], 4)
+        XCTAssertEqual(tags.text["TIT2"], song.title)
+        XCTAssertEqual(tags.text["TPE1"], song.artist)
+        XCTAssertEqual(MP3Tags.read(url).text["TIT2"], song.title)
+        XCTAssertEqual(saved.suffix(audio.count), audio)
+    }
+
+    func testID3v24FooterDoesNotTruncateAudioWhenRewriting() throws {
+        let audio = Data([0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88,
+                          0x99, 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff, 0x00])
+        var mp3 = Data("ID3".utf8)
+        mp3.append(contentsOf: [4, 0, 0x10, 0, 0, 0, 10])
+        mp3.append(contentsOf: Array("3DI".utf8))
+        mp3.append(contentsOf: [4, 0, 0x10, 0, 0, 0, 10])
+        mp3.append(audio)
+
+        let url = try tempDirectory().appendingPathComponent("footer.mp3")
+        try mp3.write(to: url)
+        try ID3TagWriter.write(url: url, song: makeSong())
+
+        let rewritten = try Data(contentsOf: url)
+        XCTAssertEqual(rewritten.suffix(audio.count), audio)
     }
 
     func testID3WriterReportsReadFailure() throws {

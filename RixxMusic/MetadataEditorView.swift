@@ -21,11 +21,9 @@ struct MetadataEditorView: View {
     @State private var pickerTarget = 0
     @State private var showingPhotos = false
     @State private var showingFiles = false
-    @State private var showingOriginalImporter = false
     @State private var message = ""
     @State private var dismissAfterMessage = false
     @State private var detectedMetadata: [String: String]
-    @State private var pendingUpdate: Song?
 
     init(song: Song) {
         self.song = song
@@ -39,7 +37,6 @@ struct MetadataEditorView: View {
         _cover = State(initialValue: song.artworkData)
         _albumCover = State(initialValue: song.artworkData)
         _detectedMetadata = State(initialValue: song.extraMetadata ?? [:])
-        _pendingUpdate = State(initialValue: nil)
     }
 
     var body: some View {
@@ -72,15 +69,6 @@ struct MetadataEditorView: View {
                     MetadataFieldEditor(label: "Género", placeholder: L("genre"), text: $genre)
                     MetadataFieldEditor(label: "Año", placeholder: L("year"), text: $year, keyboard: .numberPad)
                     MetadataFieldEditor(label: "Número de pista", placeholder: L("track"), text: $track, keyboard: .numberPad)
-                }
-
-                if song.fileName.lowercased().hasSuffix(".mp3"),
-                   !store.hasOriginalMP3Access(for: song.id) {
-                    Section {
-                        Text(L("metadata_original_source_info"))
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                    }
                 }
 
                 if !detectedMetadata.isEmpty {
@@ -120,28 +108,6 @@ struct MetadataEditorView: View {
                     if pickerTarget == 1 { albumCover = data } else { cover = data }
                 }
             }
-            .fileImporter(isPresented: $showingOriginalImporter, allowedContentTypes: sourceFileTypes,
-                          allowsMultipleSelection: false) { result in
-                switch result {
-                case .success(let urls):
-                    guard let url = urls.first else { return }
-                    let scoped = url.startAccessingSecurityScopedResource()
-                    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                    do {
-                        try store.attachOriginalMP3(at: url, to: sourceSong)
-                        if let pendingUpdate {
-                            self.pendingUpdate = nil
-                            save(pendingUpdate)
-                        }
-                    } catch {
-                        dismissAfterMessage = false
-                        message = "\(L("metadata_save_failed"))\n\(error.localizedDescription)"
-                    }
-                case .failure(let error):
-                    dismissAfterMessage = false
-                    message = error.localizedDescription
-                }
-            }
             .alert(L("save"), isPresented: Binding(get: { !message.isEmpty }, set: { if !$0 { message = "" } })) {
                 Button(L("done")) {
                     if dismissAfterMessage { presentation.wrappedValue.dismiss() }
@@ -160,53 +126,51 @@ struct MetadataEditorView: View {
         updated.track = Int(track) ?? 0
         updated.artworkData = cover
 
-        if updated.fileName.lowercased().hasSuffix(".mp3"),
-           !store.hasOriginalMP3Access(for: updated.id) {
-            pendingUpdate = updated
-            showingOriginalImporter = true
-            return
-        }
-
         save(updated)
     }
 
     private func save(_ updated: Song) {
+        let result: MetadataUpdateResult
         do {
-            if let tags = try store.update(song: updated) {
-                detectedMetadata = tags.text
-            }
-        } catch let error as LibraryStoreError where error.requiresSourceSelection {
-            pendingUpdate = updated
-            showingOriginalImporter = true
-            return
+            result = try store.update(song: updated)
         } catch {
             dismissAfterMessage = false
             message = "\(L("metadata_save_failed"))\n\(error.localizedDescription)"
             return
         }
+        if let tags = result.tags { detectedMetadata = tags.text }
         sourceSong = store.song(withID: updated.id) ?? updated
 
         var albumFailures: [String] = []
+        var albumSourceWarnings: [String] = []
         if applyToAlbum {
             for other in store.library.songs where other.album == song.album && other.id != song.id {
                 var copy = other
                 copy.artworkData = albumCover ?? cover
                 do {
-                    try store.update(song: copy)
+                    let result = try store.update(song: copy)
+                    if let error = result.sourceWriteError {
+                        albumSourceWarnings.append("\(other.displayTitle): \(error.localizedDescription)")
+                    }
                 } catch {
                     albumFailures.append("\(other.displayTitle): \(error.localizedDescription)")
                 }
             }
         }
         if player.currentSong?.id == song.id { player.currentSong = sourceSong }
-        dismissAfterMessage = albumFailures.isEmpty
-        message = albumFailures.isEmpty
-            ? L("edited_note")
-            : "\(L("edited_note"))\n\(L("metadata_album_partial_failure"))\n\(albumFailures.joined(separator: "\n"))"
-    }
-
-    private var sourceFileTypes: [UTType] {
-        [UTType(filenameExtension: "mp3") ?? .audio]
+        dismissAfterMessage = true
+        if let sourceWriteError = result.sourceWriteError {
+            message = "\(L("metadata_saved_local_only"))\n\(sourceWriteError.localizedDescription)"
+        } else {
+            message = result.updatedExternalOriginal ? L("edited_note") : L("metadata_saved_managed_file")
+        }
+        if !albumSourceWarnings.isEmpty {
+            message += "\n\n\(L("metadata_album_source_partial_failure"))\n\(albumSourceWarnings.joined(separator: "\n"))"
+        }
+        if !albumFailures.isEmpty {
+            dismissAfterMessage = false
+            message += "\n\n\(L("metadata_album_partial_failure"))\n\(albumFailures.joined(separator: "\n"))"
+        }
     }
 
     private func prettyID3Name(for key: String) -> String {

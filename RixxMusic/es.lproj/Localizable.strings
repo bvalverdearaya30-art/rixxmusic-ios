@@ -110,18 +110,20 @@
 "metadata_invalid_mp3" = "El archivo MP3 no contiene audio:";
 "metadata_song_not_found" = "La canción ya no está en la biblioteca:";
 "metadata_album_partial_failure" = "No se pudieron escribir algunas portadas en sus archivos MP3:";
+"metadata_album_source_partial_failure" = "Estas portadas se guardaron en RixxMusic, pero no se actualizaron en los archivos MP3 originales:";
+"metadata_saved_managed_file" = "Metadatos guardados en el archivo de RixxMusic y en su biblioteca.";
+"metadata_saved_local_only" = "Los metadatos se guardaron en RixxMusic, pero no se pudo confirmar la escritura en el MP3 original:";
 "metadata_verification_failed" = "No se pudieron verificar las etiquetas ID3 escritas en";
-"metadata_original_needed" = "Selecciona el archivo MP3 original para poder editarlo:";
-"metadata_original_permission_denied" = "No se pudo acceder al archivo original. Vuelve a seleccionarlo:";
-"metadata_original_unavailable" = "El permiso del archivo original ya no es válido. Vuelve a seleccionarlo:";
-"metadata_original_mismatch" = "El archivo elegido no coincide con el MP3 importado. Selecciona el archivo original correcto.";
-"metadata_original_source_info" = "Al guardar, selecciona el MP3 original para autorizar la escritura permanente de sus etiquetas ID3.";
+"metadata_original_access_missing" = "No se conservó el acceso al archivo MP3 original al importarlo:";
+"metadata_original_permission_denied" = "iOS no concedió acceso de escritura al archivo MP3 original:";
+"metadata_original_unavailable" = "No se pudo recuperar el acceso guardado al archivo MP3 original:";
+"metadata_original_mismatch" = "El MP3 original cambió desde que se importó; no se modificó el archivo original.";
 "metadata_bookmark_creation_failed" = "No se pudo guardar el permiso del archivo original:";
 "metadata_bookmark_persistence_failed" = "No se pudo guardar el acceso al archivo MP3 original:";
 "metadata_source_write_failed" = "No se pudo coordinar la escritura en el archivo MP3 original:";
+"metadata_import_access_failed" = "iOS no concedió acceso al archivo seleccionado.";
 "metadata_source_write_no_result" = "El sistema no confirmó la escritura en el archivo original.";
 "metadata_source_hash_failed" = "No se pudo verificar el archivo original antes o después de escribir.";
-"metadata_source_updated_copy_failed" = "El original se actualizó, pero no se pudo actualizar la copia de RixxMusic:";
 "storage" = "Almacenamiento";
 "version" = "Versión";
 

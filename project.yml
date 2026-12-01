@@ -69,3 +69,13 @@ targets:
           CODE_SIGNING_ALLOWED: NO
           CODE_SIGNING_REQUIRED: NO
           SWIFT_VERSION: "5.0"
+
+schemes:
+  RixxMusic:
+    build:
+      targets:
+        RixxMusic: all
+    test:
+      config: Debug
+      targets:
+        - RixxMusicTests

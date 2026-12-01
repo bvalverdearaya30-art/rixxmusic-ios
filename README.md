@@ -12,8 +12,8 @@ Bundle ID: `com.wiwyxuper.rixxmusic`. Sin suscripciones, compras, publicidad ni 
 - Reproductor a pantalla completa con portada grande, fondo difuminado, título, artista, álbum, progreso interactivo, tiempos, volumen, corazón de favoritos, cola y acceso a metadatos.
 - Minirreproductor persistente; volver a la biblioteca no interrumpe la música; tocar el minirreproductor reabre el reproductor completo.
 - Metadatos sincronizados en biblioteca, reproductor, minirreproductor, favoritos, playlists y pantalla de bloqueo (`MPNowPlayingInfoCenter`).
-- Importación desde Archivos (múltiples canciones y carpetas), detección de duplicados por SHA256 parcial + tamaño, lectura de metadatos y portadas, y guardado local dentro del contenedor de la app.
-- Editor de metadatos: nombre, artista, álbum, género, año, pista y portadas (Fotos o Archivos), con opción de aplicar la portada a todo el álbum.
+- Importación desde Archivos con `UIDocumentPicker` en modo Open in Place, selección múltiple y carpetas; RixxMusic conserva una copia administrada y, para MP3, el acceso autorizado al original mediante bookmarks con ámbito de seguridad.
+- Editor de metadatos: nombre, artista, álbum, género, año, pista y portadas (Fotos o Archivos), con opción de aplicar la portada a todo el álbum. Al guardar un MP3, escribe y relee las etiquetas ID3 de la copia administrada y actualiza también el original si iOS conserva el permiso.
 - Favoritos y playlists persistentes con portada personalizada, creación, renombrado, borrado, adición múltiple, reordenación y reproducción ordenada o aleatoria.
 - Navegación con `TabView` nativo de SwiftUI; Liquid Glass lo proporciona el sistema operativo en las versiones compatibles.
 - Menú: Canciones, Artistas, Álbumes, Carpetas, Playlists, Favoritos, Buscar y Ajustes. Orden persistente por fecha de alta/modificación, nombre, artista, álbum o duración, ascendente o descendente; orden manual dentro de cada playlist.
@@ -39,7 +39,7 @@ Resultado: `build/RixxMusic_1.0.8_unsigned.ipa` (sin `_CodeSignature`).
 
 ## Pruebas
 
-El repositorio incluye tres pruebas unitarias en `Tests/`: escritura ID3 (cabecera, frames y conservación del audio), lectura de etiquetas Vorbis de FLAC y ciclo completo de copia/restauración ZIP. El workflow de lanzamiento las omite para no bloquear la generación del IPA; pueden ejecutarse manualmente en Xcode. La compilación de liberación se valida con `xcodebuild` para `generic/platform=iOS`.
+La suite de `Tests/` cubre escritura y lectura ID3 v2.3/v2.4, portada, eliminación de etiquetas ID3v1 antiguas y conservación de los bytes de audio, además de lectura Vorbis de FLAC y copia/restauración ZIP. GitHub Actions ejecuta `xcodebuild test` en un simulador iOS antes de generar el IPA; si las pruebas fallan, la generación se detiene.
 
 ## Instalación y firma
 
@@ -54,7 +54,8 @@ No se han usado APIs privadas ni parches de terceros.
 ## Limitaciones técnicas documentadas
 
 - **No he podido probar la app en un iPhone real**: el entorno disponible es Windows sin Xcode ni simulador. La compilación se verifica en GitHub Actions con `xcodebuild`; la imagen, el audio, los gestos y la sincronización en pantalla de bloqueo requieren la comprobación del usuario en el dispositivo.
-- **Escritura de metadatos dentro del archivo**: implementada para MP3 (ID3v2.4, incluida portada APIC). En M4A/AAC/FLAC/WAV los cambios se guardan en la biblioteca de la app y se reflejan en todas las pantallas y en la pantalla de bloqueo, pero no se reescribe el archivo original. No se ha implementado iCloud; las copias de seguridad se exportan como archivo ZIP compartible y se restauran desde Archivos.
+- **Escritura de metadatos dentro del archivo**: implementada para MP3. El escritor emite ID3v2.4, lee ID3v2.3/v2.4, vuelve a leer las etiquetas tras escribir y conserva los bytes de audio; elimina etiquetas ID3v1 obsoletas. Los cambios del original externo solo se confirman si el bookmark de seguridad sigue autorizado y la escritura coordinada se verifica. Si no se conserva el permiso, se guarda la copia administrada y se informa que el original no se modificó; no se abre Archivos al guardar. Las importaciones antiguas sin bookmark deben reimportarse para volver a autorizar el original. En M4A/AAC/FLAC/WAV los cambios solo se guardan en la biblioteca de la app. No se ha implementado iCloud; las copias de seguridad se exportan como ZIP y se restauran desde Archivos.
+- **Validación de dispositivo y terceros**: aún requiere comprobarse en un iPhone real y en un lector ID3 independiente. El entorno de desarrollo actual es Windows, sin Xcode ni simulador, por lo que esas comprobaciones no se afirman como realizadas.
 - El ZIP de respaldo usa almacenamiento sin compresión, por lo que ocupa aproximadamente lo mismo que las canciones.
 - Los cambios manuales no aplican crossfade; las transiciones automáticas, el volumen del dispositivo y el comportamiento dentro de LiveContainer deben verificarse en un iPhone real.
 

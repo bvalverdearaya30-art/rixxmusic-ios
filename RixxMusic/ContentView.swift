@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 
 enum RootTab: String, CaseIterable, Identifiable, Hashable {
@@ -137,6 +138,44 @@ struct RootScreen<Content: View>: View {
     }
 }
 
+private struct OpenInPlaceDocumentPicker: UIViewControllerRepresentable {
+    let contentTypes: [UTType]
+    let allowsMultipleSelection: Bool
+    let onPick: ([URL]) -> Void
+    let onCancel: () -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onPick: onPick, onCancel: onCancel)
+    }
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: contentTypes, asCopy: false)
+        picker.allowsMultipleSelection = allowsMultipleSelection
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ controller: UIDocumentPickerViewController, context: Context) {}
+
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        let onPick: ([URL]) -> Void
+        let onCancel: () -> Void
+
+        init(onPick: @escaping ([URL]) -> Void, onCancel: @escaping () -> Void) {
+            self.onPick = onPick
+            self.onCancel = onCancel
+        }
+
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            onPick(urls)
+        }
+
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+            onCancel()
+        }
+    }
+}
+
 struct LibraryHomeView: View {
     @EnvironmentObject var store: LibraryStore
     @EnvironmentObject var player: AudioEngine
@@ -226,19 +265,22 @@ struct LibraryHomeView: View {
                     Button { showingImporter = true } label: { if store.isImporting { ProgressView() } else { Image(systemName: "plus.circle.fill") } }.disabled(store.isImporting)
                 }
             }
-            .fileImporter(isPresented: $showingImporter, allowedContentTypes: importTypes,
-                          allowsMultipleSelection: true) { result in
-                switch result {
-                case .success(let urls):
-                    store.importURLs(urls) { summary in
-                        importMessage = "\(L("imported")): \(summary.imported) · \(L("duplicates")): \(summary.duplicates)"
-                        if !summary.failures.isEmpty {
-                            importMessage += "\n\n\(summary.failures.joined(separator: "\n"))"
+            .sheet(isPresented: $showingImporter) {
+                OpenInPlaceDocumentPicker(
+                    contentTypes: importTypes,
+                    allowsMultipleSelection: true,
+                    onPick: { urls in
+                        showingImporter = false
+                        store.importURLs(urls) { summary in
+                            importMessage = "\(L("imported")): \(summary.imported) · \(L("duplicates")): \(summary.duplicates)"
+                            if !summary.failures.isEmpty {
+                                importMessage += "\n\n\(summary.failures.joined(separator: "\n"))"
+                            }
                         }
-                    }
-                case .failure(let error):
-                    importMessage = error.localizedDescription
-                }
+                    },
+                    onCancel: { showingImporter = false }
+                )
+                .ignoresSafeArea()
             }
             .alert(L("import_music"), isPresented: Binding(get: { !importMessage.isEmpty },
                                                            set: { if !$0 { importMessage = "" } })) {

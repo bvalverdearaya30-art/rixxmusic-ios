@@ -248,14 +248,11 @@ private struct SystemVolumeSlider: UIViewRepresentable {
         view.showsVolumeSlider = true
         view.showsRouteButton = false
         view.tintColor = .white
-        let whiteThumb = UIGraphicsImageRenderer(size: CGSize(width: 16, height: 16)).image { context in
-            context.cgContext.setFillColor(UIColor.white.cgColor)
-            context.cgContext.fillEllipse(in: CGRect(x: 1, y: 1, width: 14, height: 14))
-        }
-        view.setVolumeThumbImage(whiteThumb, for: .normal)
-        view.setVolumeThumbImage(whiteThumb, for: .highlighted)
-        view.setVolumeThumbImage(whiteThumb, for: .selected)
-        view.setVolumeThumbImage(whiteThumb, for: .disabled)
+        let transparentThumb = UIGraphicsImageRenderer(size: CGSize(width: 1, height: 1)).image { _ in }
+        view.setVolumeThumbImage(transparentThumb, for: .normal)
+        view.setVolumeThumbImage(transparentThumb, for: .highlighted)
+        view.setVolumeThumbImage(transparentThumb, for: .selected)
+        view.setVolumeThumbImage(transparentThumb, for: .disabled)
         view.setContentHuggingPriority(.defaultLow, for: .horizontal)
         view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         return view
@@ -408,8 +405,6 @@ private struct PlayerTrackSlider: View {
             ZStack(alignment: .leading) {
                 Capsule().fill(Color.white.opacity(0.23)).frame(height: 6)
                 Capsule().fill(Color.white).frame(width: width * CGFloat(fraction), height: 6)
-                Circle().fill(Color.white).frame(width: 12, height: 12)
-                    .offset(x: min(width - 12, max(0, width * CGFloat(fraction) - 6)))
             }
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())

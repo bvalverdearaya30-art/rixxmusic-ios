@@ -83,8 +83,7 @@ enum ID3TagWriter {
         var end = data.count
         if data.count >= 10, String(data: data.prefix(3), encoding: .ascii) == "ID3" {
             let size = Int(data[6]) << 21 | Int(data[7]) << 14 | Int(data[8]) << 7 | Int(data[9])
-            let footer = data[5] & 0x10 != 0 ? 10 : 0
-            start = min(10 + size + footer, data.count)
+            start = min(10 + size, data.count)
         }
         if end - start >= 128, String(data: data[(end - 128)..<end].prefix(3), encoding: .ascii) == "TAG" {
             end -= 128

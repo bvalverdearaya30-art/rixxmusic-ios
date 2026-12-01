@@ -9,46 +9,42 @@ struct ImportSummary {
     var failures: [String] = []
 }
 
+struct MetadataUpdateResult {
+    let tags: MP3Tags.Tags?
+    let sourceWriteError: Error?
+    let updatedExternalOriginal: Bool
+}
+
+private struct SourceAccessStore: Codable {
+    var bookmarks: [String: Data]
+    var externalSongIDs: Set<String>
+}
+
 enum LibraryStoreError: LocalizedError {
     case songNotFound(String)
     case sourceBookmarkMissing(String)
     case sourcePermissionDenied(String)
     case sourceBookmarkInvalid(String)
     case sourceFileMismatch
-    case sourceBookmarkCreationFailed(String)
     case sourceBookmarkPersistenceFailed(String)
     case sourceWriteCoordinationFailed(String)
-    case sourceUpdatedButCopyFailed(String)
-
-    var requiresSourceSelection: Bool {
-        switch self {
-        case .sourceBookmarkMissing, .sourcePermissionDenied, .sourceBookmarkInvalid:
-            return true
-        default:
-            return false
-        }
-    }
 
     var errorDescription: String? {
         switch self {
         case .songNotFound(let id):
             return "\(L("metadata_song_not_found")) \(id)"
         case .sourceBookmarkMissing(let name):
-            return "\(L("metadata_original_needed")) \(name)"
+            return "\(L("metadata_original_access_missing")) \(name)"
         case .sourcePermissionDenied(let name):
             return "\(L("metadata_original_permission_denied")) \(name)"
         case .sourceBookmarkInvalid(let name):
             return "\(L("metadata_original_unavailable")) \(name)"
         case .sourceFileMismatch:
             return L("metadata_original_mismatch")
-        case .sourceBookmarkCreationFailed(let reason):
-            return "\(L("metadata_bookmark_creation_failed")) \(reason)"
         case .sourceBookmarkPersistenceFailed(let reason):
             return "\(L("metadata_bookmark_persistence_failed")) \(reason)"
         case .sourceWriteCoordinationFailed(let reason):
             return "\(L("metadata_source_write_failed")) \(reason)"
-        case .sourceUpdatedButCopyFailed(let reason):
-            return "\(L("metadata_source_updated_copy_failed")) \(reason)"
         }
     }
 }
@@ -77,6 +73,7 @@ final class LibraryStore: ObservableObject {
     private let settingsURL: URL
     private let sourceBookmarksURL: URL
     private var sourceBookmarks: [String: Data] = [:]
+    private var externalSourceSongIDs: Set<String> = []
     private let allowed = ["mp3", "m4a", "aac", "flac", "wav"]
     private var sortedCache: (SortMode, SortDirection, [Song])?
     private var sortedSubsetCache: (ids: [String], mode: SortMode, direction: SortDirection, songs: [Song])?
@@ -106,9 +103,15 @@ final class LibraryStore: ObservableObject {
         if FileManager.default.fileExists(atPath: sourceBookmarksURL.path) {
             do {
                 let data = try Data(contentsOf: sourceBookmarksURL)
-                sourceBookmarks = try decoder.decode([String: Data].self, from: data)
+                if let access = try? decoder.decode(SourceAccessStore.self, from: data) {
+                    sourceBookmarks = access.bookmarks
+                    externalSourceSongIDs = access.externalSongIDs
+                } else {
+                    sourceBookmarks = try decoder.decode([String: Data].self, from: data)
+                    externalSourceSongIDs = Set(sourceBookmarks.keys)
+                }
             } catch {
-                NSLog("Unable to load MP3 source bookmarks: %@", error.localizedDescription)
+                NSLog("Unable to load MP3 source access: %@", error.localizedDescription)
             }
         }
         if let data = try? Data(contentsOf: libraryURL), let value = try? decoder.decode(LibraryData.self, from: data) {
@@ -186,28 +189,38 @@ final class LibraryStore: ObservableObject {
     func importURLs(_ urls: [URL], completion: @escaping (ImportSummary) -> Void) {
         guard !isImporting else { return }
         isImporting = true
-        let existingHashes = Set(library.songs.map { $0.fileHash })
+        let existingSongs = library.songs
+        let existingHashes = Set(existingSongs.map { $0.fileHash })
         // Keep folder permissions alive until all child files have been copied.
         let scoped = urls.filter { $0.startAccessingSecurityScopedResource() }
         DispatchQueue.global(qos: .userInitiated).async {
-            let (songs, bookmarks, summary) = self.prepareImport(urls, existingHashes: existingHashes)
+            let (songs, bookmarks, externalSourceIDs, summary) = self.prepareImport(
+                urls,
+                existingSongs: existingSongs,
+                existingHashes: existingHashes
+            )
             scoped.forEach { $0.stopAccessingSecurityScopedResource() }
             DispatchQueue.main.async {
                 var completedSummary = summary
                 if !songs.isEmpty {
                     self.library.songs.append(contentsOf: songs)
-                    if !bookmarks.isEmpty {
-                        let previousBookmarks = self.sourceBookmarks
-                        self.sourceBookmarks.merge(bookmarks, uniquingKeysWith: { _, new in new })
-                        do {
-                            try self.persistSourceBookmarks()
-                        } catch {
-                            self.sourceBookmarks = previousBookmarks
-                            completedSummary.failures.append(
-                                "\(L("metadata_bookmark_persistence_failed")) \(error.localizedDescription)"
-                            )
-                        }
+                }
+                if !bookmarks.isEmpty || !externalSourceIDs.isEmpty {
+                    let previousBookmarks = self.sourceBookmarks
+                    let previousExternalSourceIDs = self.externalSourceSongIDs
+                    self.sourceBookmarks.merge(bookmarks, uniquingKeysWith: { _, new in new })
+                    self.externalSourceSongIDs.formUnion(externalSourceIDs)
+                    do {
+                        try self.persistSourceAccess()
+                    } catch {
+                        self.sourceBookmarks = previousBookmarks
+                        self.externalSourceSongIDs = previousExternalSourceIDs
+                        completedSummary.failures.append(
+                            "\(L("metadata_bookmark_persistence_failed")) \(error.localizedDescription)"
+                        )
                     }
+                }
+                if !songs.isEmpty {
                     self.save()
                 }
                 self.isImporting = false
@@ -216,24 +229,49 @@ final class LibraryStore: ObservableObject {
         }
     }
 
-    private func prepareImport(_ urls: [URL], existingHashes: Set<String>) -> ([Song], [String: Data], ImportSummary) {
+    private func prepareImport(
+        _ urls: [URL],
+        existingSongs: [Song],
+        existingHashes: Set<String>
+    ) -> ([Song], [String: Data], Set<String>, ImportSummary) {
         var summary = ImportSummary()
         let files = urls.flatMap { collectFiles($0) }
         var seen = existingHashes
         var importedSongs: [Song] = []
         var bookmarks: [String: Data] = [:]
+        var externalSourceIDs = Set<String>()
 
         for source in files {
             let ext = source.pathExtension.lowercased()
             guard allowed.contains(ext) else { continue }
             let scoped = source.startAccessingSecurityScopedResource()
             defer { if scoped { source.stopAccessingSecurityScopedResource() } }
-            guard let hash = fileHash(source) else { continue }
+            guard let hash = fileHash(source) else {
+                summary.failures.append(
+                    "\(source.lastPathComponent): \(L("metadata_import_access_failed"))"
+                )
+                continue
+            }
             if seen.contains(hash) {
                 summary.duplicates += 1
+                if ext == "mp3", let existingSong = existingSongs.first(where: { $0.fileHash == hash }) {
+                    externalSourceIDs.insert(existingSong.id)
+                    do {
+                        bookmarks[existingSong.id] = try source.bookmarkData(
+                            options: [],
+                            includingResourceValuesForKeys: nil,
+                            relativeTo: nil
+                        )
+                    } catch {
+                        summary.failures.append(
+                            "\(source.lastPathComponent): \(L("metadata_bookmark_creation_failed")) \(error.localizedDescription)"
+                        )
+                    }
+                }
                 continue
             }
             var sourceBookmark: Data?
+            let songID = UUID().uuidString
             if ext == "mp3" {
                 do {
                     sourceBookmark = try source.bookmarkData(
@@ -257,7 +295,6 @@ final class LibraryStore: ObservableObject {
             }
             let meta = MetadataReader.extract(url: destination)
             let folder = source.lastPathComponent.contains("/") ? source.deletingLastPathComponent().lastPathComponent : L("import")
-            let songID = UUID().uuidString
             let song = Song(
                 id: songID,
                 title: meta.title.isEmpty ? source.deletingPathExtension().lastPathComponent : meta.title,
@@ -279,10 +316,13 @@ final class LibraryStore: ObservableObject {
             if let sourceBookmark {
                 bookmarks[songID] = sourceBookmark
             }
+            if ext == "mp3" {
+                externalSourceIDs.insert(songID)
+            }
             seen.insert(hash)
             summary.imported += 1
         }
-        return (importedSongs, bookmarks, summary)
+        return (importedSongs, bookmarks, externalSourceIDs, summary)
     }
 
     private func collectFiles(_ url: URL) -> [URL] {
@@ -338,60 +378,47 @@ final class LibraryStore: ObservableObject {
         return result
     }
 
-    func hasOriginalMP3Access(for songID: String) -> Bool {
-        sourceBookmarks[songID] != nil
-    }
-
-    func attachOriginalMP3(at url: URL, to song: Song) throws {
-        guard url.pathExtension.lowercased() == "mp3",
-              fileHash(url) == song.fileHash else {
-            throw LibraryStoreError.sourceFileMismatch
-        }
-
-        let bookmark: Data
-        do {
-            bookmark = try url.bookmarkData(
-                options: [],
-                includingResourceValuesForKeys: nil,
-                relativeTo: nil
-            )
-        } catch {
-            throw LibraryStoreError.sourceBookmarkCreationFailed(error.localizedDescription)
-        }
-
-        let previousBookmark = sourceBookmarks[song.id]
-        sourceBookmarks[song.id] = bookmark
-        do {
-            try persistSourceBookmarks()
-        } catch {
-            sourceBookmarks[song.id] = previousBookmark
-            throw LibraryStoreError.sourceBookmarkPersistenceFailed(error.localizedDescription)
-        }
-    }
-
     @discardableResult
-    func update(song: Song) throws -> MP3Tags.Tags? {
+    func update(song: Song) throws -> MetadataUpdateResult {
         guard let index = library.songs.firstIndex(where: { $0.id == song.id }) else {
             throw LibraryStoreError.songNotFound(song.id)
         }
         var updatedSong = song
         updatedSong.dateModified = Date().timeIntervalSince1970
-        var savedTags: MP3Tags.Tags?
+        var updateResult = MetadataUpdateResult(tags: nil, sourceWriteError: nil, updatedExternalOriginal: false)
         if updatedSong.fileName.lowercased().hasSuffix(".mp3") {
-            let original = try writeOriginalMP3(song: updatedSong)
-            do {
-                try ID3TagWriter.write(url: updatedSong.fileURL(musicDirectory), song: updatedSong)
-            } catch {
-                throw LibraryStoreError.sourceUpdatedButCopyFailed(error.localizedDescription)
+            let localTags = try ID3TagWriter.write(url: updatedSong.fileURL(musicDirectory), song: updatedSong)
+            updatedSong.extraMetadata = localTags.text
+            updateResult = MetadataUpdateResult(tags: localTags, sourceWriteError: nil, updatedExternalOriginal: false)
+            if externalSourceSongIDs.contains(updatedSong.id) {
+                do {
+                    let original = try writeOriginalMP3(song: updatedSong)
+                    updatedSong.fileHash = original.fileHash
+                    updatedSong.extraMetadata = original.tags.text
+                    updateResult = MetadataUpdateResult(
+                        tags: original.tags,
+                        sourceWriteError: nil,
+                        updatedExternalOriginal: true
+                    )
+                } catch {
+                    updateResult = MetadataUpdateResult(
+                        tags: localTags,
+                        sourceWriteError: error,
+                        updatedExternalOriginal: false
+                    )
+                }
+            } else {
+                updateResult = MetadataUpdateResult(
+                    tags: localTags,
+                    sourceWriteError: LibraryStoreError.sourceBookmarkMissing(updatedSong.originalName),
+                    updatedExternalOriginal: false
+                )
             }
-            savedTags = original.tags
-            updatedSong.extraMetadata = original.tags.text
-            updatedSong.fileHash = original.fileHash
         }
         library.songs[index] = updatedSong
         save()
         objectWillChange.send()
-        return savedTags
+        return updateResult
     }
 
     private func writeOriginalMP3(song: Song) throws -> (tags: MP3Tags.Tags, fileHash: String) {
@@ -425,7 +452,7 @@ final class LibraryStore: ObservableObject {
                     includingResourceValuesForKeys: nil,
                     relativeTo: nil
                 )
-                try persistSourceBookmarks()
+                try persistSourceAccess()
             } catch {
                 sourceBookmarks[song.id] = previousBookmark
                 throw LibraryStoreError.sourceBookmarkPersistenceFailed(error.localizedDescription)
@@ -463,16 +490,19 @@ final class LibraryStore: ObservableObject {
         return try writeResult.get()
     }
 
-    private func persistSourceBookmarks() throws {
-        let data = try encoder.encode(sourceBookmarks)
+    private func persistSourceAccess() throws {
+        let access = SourceAccessStore(bookmarks: sourceBookmarks, externalSongIDs: externalSourceSongIDs)
+        let data = try encoder.encode(access)
         try data.write(to: sourceBookmarksURL, options: .atomic)
     }
 
     func delete(song: Song) {
         library.songs.removeAll { $0.id == song.id }
-        if sourceBookmarks.removeValue(forKey: song.id) != nil {
+        let removedBookmark = sourceBookmarks.removeValue(forKey: song.id) != nil
+        let removedExternalSource = externalSourceSongIDs.remove(song.id) != nil
+        if removedBookmark || removedExternalSource {
             do {
-                try persistSourceBookmarks()
+                try persistSourceAccess()
             } catch {
                 NSLog("Unable to remove MP3 source bookmark: %@", error.localizedDescription)
             }
@@ -660,8 +690,9 @@ final class LibraryStore: ObservableObject {
             library = restoredLibrary
             let restoredIDs = Set(restoredLibrary.songs.map(\.id))
             sourceBookmarks = sourceBookmarks.filter { restoredIDs.contains($0.key) }
+            externalSourceSongIDs = externalSourceSongIDs.intersection(restoredIDs)
             do {
-                try persistSourceBookmarks()
+                try persistSourceAccess()
             } catch {
                 NSLog("Unable to reconcile MP3 source bookmarks: %@", error.localizedDescription)
             }

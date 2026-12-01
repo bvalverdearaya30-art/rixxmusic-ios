@@ -1,8 +1,10 @@
-import Foundation
+﻿import Foundation
 
-/// Escribe etiquetas ID3v2.4 al principio de un MP3 sin tocar los fotogramas de audio.
+/// Writes ID3v2.4 tags at the beginning of an MP3 without touching audio frames.
+/// The audio payload is preserved byte-for-byte after the tag.
 enum ID3TagWriter {
     static func write(url: URL, song: Song) throws -> MP3Tags.Tags {
+        let fm = FileManager.default
         let original: Data
         do {
             original = try Data(contentsOf: url, options: .mappedIfSafe)
@@ -12,6 +14,7 @@ enum ID3TagWriter {
 
         let audio = stripExistingID3(original)
         guard !audio.isEmpty else { throw ID3TagWriterError.invalidAudio(url) }
+
         var frames = Data()
         appendText(&frames, id: "TIT2", value: song.title)
         appendText(&frames, id: "TPE1", value: song.artist)
@@ -19,8 +22,9 @@ enum ID3TagWriter {
         appendText(&frames, id: "TCON", value: song.genre)
         if !song.year.isEmpty { appendText(&frames, id: "TDRC", value: song.year) }
         if song.track > 0 { appendText(&frames, id: "TRCK", value: String(song.track)) }
+
         let extra = song.extraMetadata ?? [:]
-        let existing = Set(["TIT2", "TPE1", "TALB", "TCON", "TDRC", "TYER", "TRCK", "TXXX"])
+        let existing = Set(["TIT2", "TPE1", "TALB", "TCON", "TDRC", "TYER", "TRCK", "TXXX", "APIC", "USLT"])
         let generatedFields = Set([
             "albumArtist", "composer", "disc", "featuring", "lyrics",
             "feat", "featured artist", "featuredartist"
@@ -33,12 +37,20 @@ enum ID3TagWriter {
                 appendUserText(&frames, description: key, value: value)
             }
         }
-        for (key, id) in [("albumArtist", "TPE2"), ("composer", "TCOM"), ("disc", "TPOS")] where extra[id] == nil { appendText(&frames, id: id, value: extra[key] ?? "") }
+        for (key, id) in [("albumArtist", "TPE2"), ("composer", "TCOM"), ("disc", "TPOS")] where extra[id] == nil {
+            appendText(&frames, id: id, value: extra[key] ?? "")
+        }
         if let feat = extra["featuring"], !feat.isEmpty {
-            var payload = Data([3]); payload.append(Data("featuring".utf8)); payload.append(0); payload.append(Data(feat.utf8)); appendFrame(&frames, id: "TXXX", payload: payload)
+            var payload = Data([3])
+            payload.append(Data("featuring".utf8))
+            payload.append(0)
+            payload.append(Data(feat.utf8))
+            appendFrame(&frames, id: "TXXX", payload: payload)
         }
         if let lyrics = extra["lyrics"], !lyrics.isEmpty {
-            var payload = Data([3, 117, 110, 100, 0]); payload.append(Data(lyrics.utf8)); appendFrame(&frames, id: "USLT", payload: payload)
+            var payload = Data([3, 0x65, 0x6E, 0x67, 0]) // UTF-8, eng, empty descriptor
+            payload.append(Data(lyrics.utf8))
+            appendFrame(&frames, id: "USLT", payload: payload)
         }
         if let art = song.artworkData { appendPicture(&frames, data: art) }
 
@@ -54,12 +66,25 @@ enum ID3TagWriter {
             result = tag + audio
         }
 
+        // Atomic write: write temp, then replace/move.
+        let tmp = url.deletingLastPathComponent().appendingPathComponent(".rixx_id3_\(UUID().uuidString).tmp")
         do {
-            try result.write(to: url, options: .atomic)
+            try result.write(to: tmp, options: .atomic)
+            if fm.fileExists(atPath: url.path) {
+                _ = try fm.replaceItemAt(url, withItemAt: tmp, backupItemName: nil, options: .usingNewMetadataOnly)
+            } else {
+                try fm.moveItem(at: tmp, to: url)
+            }
         } catch {
-            throw ID3TagWriterError.writeFailed(url, error)
+            try? fm.removeItem(at: tmp)
+            do {
+                try result.write(to: url, options: .atomic)
+            } catch {
+                throw ID3TagWriterError.writeFailed(url, error)
+            }
         }
 
+        // Independent verification: read back from disk.
         let savedTags = MP3Tags.read(url)
         let expectedFrames: [(String, String?)] = [
             ("TIT2", song.title.isEmpty ? nil : song.title),
@@ -72,7 +97,7 @@ enum ID3TagWriter {
         for (frame, expected) in expectedFrames where savedTags.text[frame] != expected {
             throw ID3TagWriterError.verificationFailed(url, frame)
         }
-        guard savedTags.artwork == song.artworkData else {
+        if let art = song.artworkData, !art.isEmpty, savedTags.artwork != art {
             throw ID3TagWriterError.verificationFailed(url, "APIC")
         }
         return savedTags
@@ -83,11 +108,14 @@ enum ID3TagWriter {
         var end = data.count
         if data.count >= 10, String(data: data.prefix(3), encoding: .ascii) == "ID3" {
             let size = Int(data[6]) << 21 | Int(data[7]) << 14 | Int(data[8]) << 7 | Int(data[9])
-            start = min(10 + size, data.count)
+            let flags = data[5]
+            let footer = (flags & 0x10) != 0 ? 10 : 0
+            start = min(10 + size + footer, data.count)
         }
         if end - start >= 128, String(data: data[(end - 128)..<end].prefix(3), encoding: .ascii) == "TAG" {
             end -= 128
         }
+        guard start < end else { return Data() }
         return data.subdata(in: start..<end)
     }
 
@@ -126,7 +154,7 @@ enum ID3TagWriter {
     }
 
     private static func synchsafe(_ value: Int) -> [UInt8] {
-        let v = UInt32(value)
+        let v = UInt32(max(0, value))
         return [UInt8((v >> 21) & 0x7f), UInt8((v >> 14) & 0x7f), UInt8((v >> 7) & 0x7f), UInt8(v & 0x7f)]
     }
 }

@@ -1,4 +1,4 @@
-import SwiftUI
+﻿import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
@@ -31,6 +31,7 @@ struct MetadataEditorView: View {
     @State private var showOriginalRelinkButton = false
     @State private var message = ""
     @State private var dismissAfterMessage = false
+    @State private var isSaving = false
     @State private var detectedMetadata: [String: String]
 
     init(song: Song) {
@@ -105,7 +106,7 @@ struct MetadataEditorView: View {
                 }
 
                 Section {
-                    Text("Cada campo ahora indica claramente qué metadato estás editando.")
+                    Text("Los metadatos mostrados se leen del archivo MP3 guardado.")
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
@@ -113,7 +114,9 @@ struct MetadataEditorView: View {
             .navigationTitle(L("edit_metadata"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(L("cancel")) { presentation.wrappedValue.dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button(L("save"), action: save) }
+                ToolbarItem(placement: .confirmationAction) {
+                    if isSaving { ProgressView() } else { Button(L("save"), action: save) }
+                }
             }
             .sheet(item: $activeSheet) { sheet in
                 switch sheet {
@@ -157,19 +160,18 @@ struct MetadataEditorView: View {
     }
 
     private func save() {
+        isSaving = true
+        defer { isSaving = false }
+
         var updated = sourceSong
-        updated.title = title.trimmingCharacters(in: .whitespaces)
-        updated.artist = artist.trimmingCharacters(in: .whitespaces)
-        updated.album = album.trimmingCharacters(in: .whitespaces)
-        updated.genre = genre.trimmingCharacters(in: .whitespaces)
-        updated.year = year.trimmingCharacters(in: .whitespaces)
-        updated.track = Int(track) ?? 0
+        updated.title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        updated.artist = artist.trimmingCharacters(in: .whitespacesAndNewlines)
+        updated.album = album.trimmingCharacters(in: .whitespacesAndNewlines)
+        updated.genre = genre.trimmingCharacters(in: .whitespacesAndNewlines)
+        updated.year = year.trimmingCharacters(in: .whitespacesAndNewlines)
+        updated.track = Int(track.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
         updated.artworkData = cover
 
-        save(updated)
-    }
-
-    private func save(_ updated: Song) {
         let result: MetadataUpdateResult
         do {
             result = try store.update(song: updated)
@@ -178,30 +180,35 @@ struct MetadataEditorView: View {
             message = "\(L("metadata_save_failed"))\n\(error.localizedDescription)"
             return
         }
-        if let tags = result.tags { detectedMetadata = tags.text }
-        sourceSong = store.song(withID: updated.id) ?? updated
+
+        // Refresh from independent readback / store state.
+        let refreshed = store.song(withID: updated.id) ?? updated
+        sourceSong = refreshed
+        detectedMetadata = MP3Tags.read(refreshed.fileURL(store.musicDirectory)).text
 
         var albumFailures: [String] = []
         var albumSourceWarnings: [String] = []
         if applyToAlbum {
-            for other in store.library.songs where other.album == song.album && other.id != song.id {
+            let art = albumCover ?? cover
+            let originalAlbum = song.album
+            for other in store.library.songs where other.album == originalAlbum && other.id != song.id {
                 var copy = other
-                copy.artworkData = albumCover ?? cover
+                copy.artworkData = art
                 do {
-                    let result = try store.update(song: copy)
-                    if let error = result.sourceWriteError {
-                        albumSourceWarnings.append("\(other.displayTitle): \(error.localizedDescription)")
+                    let r = try store.update(song: copy)
+                    if let err = r.sourceWriteError {
+                        albumSourceWarnings.append("\(other.displayTitle): \(err.localizedDescription)")
                     }
                 } catch {
                     albumFailures.append("\(other.displayTitle): \(error.localizedDescription)")
                 }
             }
         }
-        if player.currentSong?.id == song.id { player.currentSong = sourceSong }
-        dismissAfterMessage = true
+
+        if player.currentSong?.id == song.id { player.currentSong = store.song(withID: song.id) ?? refreshed }
+        dismissAfterMessage = result.sourceWriteError == nil && albumFailures.isEmpty
         if let sourceWriteError = result.sourceWriteError {
             showOriginalRelinkButton = true
-            dismissAfterMessage = false
             message = "\(L("metadata_saved_local_only"))\n\(sourceWriteError.localizedDescription)"
         } else {
             message = result.updatedExternalOriginal ? L("edited_note") : L("metadata_saved_managed_file")
@@ -233,20 +240,20 @@ struct MetadataEditorView: View {
     }
 }
 
-struct MetadataFieldEditor: View {
+private struct MetadataFieldEditor: View {
     let label: String
     let placeholder: String
     @Binding var text: String
     var keyboard: UIKeyboardType = .default
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
             Text(label)
                 .font(.caption.weight(.semibold))
                 .foregroundColor(.secondary)
             TextField(placeholder, text: $text)
                 .keyboardType(keyboard)
-                .textInputAutocapitalization(.words)
+                .textFieldStyle(.roundedBorder)
         }
         .padding(.vertical, 4)
     }

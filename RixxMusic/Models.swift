@@ -17,6 +17,9 @@ struct Song: Codable, Identifiable, Hashable {
     var originalName: String
     var fileHash: String
     var extraMetadata: [String: String]? = nil
+    /// Security-scoped bookmark to the original file selected by the user (when available).
+    /// Used to write ID3 tags back to the original MP3 outside the app sandbox.
+    var sourceBookmarkData: Data? = nil
 
     var displayTitle: String { title.isEmpty ? originalName : title }
     var displayArtist: String { artist.isEmpty ? L("unknown_artist") : artist }
@@ -33,7 +36,7 @@ struct Song: Codable, Identifiable, Hashable {
     init(id: String, title: String, artist: String, album: String, genre: String, year: String,
          track: Int, artworkData: Data?, fileName: String, folder: String, duration: Double,
          dateAdded: Double, dateModified: Double? = nil, originalName: String, fileHash: String,
-         extraMetadata: [String: String]? = nil) {
+         extraMetadata: [String: String]? = nil, sourceBookmarkData: Data? = nil) {
         self.id = id
         self.title = title
         self.artist = artist
@@ -50,11 +53,12 @@ struct Song: Codable, Identifiable, Hashable {
         self.originalName = originalName
         self.fileHash = fileHash
         self.extraMetadata = extraMetadata
+        self.sourceBookmarkData = sourceBookmarkData
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, title, artist, album, genre, year, track, artworkData, fileName, folder
-        case duration, dateAdded, dateModified, originalName, fileHash, extraMetadata
+        case duration, dateAdded, dateModified, originalName, fileHash, extraMetadata, sourceBookmarkData
     }
 
     init(from decoder: Decoder) throws {
@@ -75,6 +79,7 @@ struct Song: Codable, Identifiable, Hashable {
         originalName = try values.decode(String.self, forKey: .originalName)
         fileHash = try values.decode(String.self, forKey: .fileHash)
         extraMetadata = try values.decodeIfPresent([String: String].self, forKey: .extraMetadata)
+        sourceBookmarkData = try values.decodeIfPresent(Data.self, forKey: .sourceBookmarkData)
     }
 }
 

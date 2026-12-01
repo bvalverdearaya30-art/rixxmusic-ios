@@ -1,4 +1,4 @@
-import Foundation
+﻿import Foundation
 import CryptoKit
 import AVFoundation
 import SwiftUI
@@ -302,6 +302,7 @@ final class LibraryStore: ObservableObject {
             }
             let meta = MetadataReader.extract(url: destination)
             let folder = source.lastPathComponent.contains("/") ? source.deletingLastPathComponent().lastPathComponent : L("import")
+            let bookmark = try? source.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil)
             let song = Song(
                 id: songID,
                 title: meta.title.isEmpty ? source.deletingPathExtension().lastPathComponent : meta.title,
@@ -317,7 +318,8 @@ final class LibraryStore: ObservableObject {
                 dateAdded: Date().timeIntervalSince1970,
                 originalName: source.lastPathComponent,
                 fileHash: hash,
-                extraMetadata: meta.extra
+                extraMetadata: meta.extra,
+                sourceBookmarkData: bookmark
             )
             importedSongs.append(song)
             if let sourceBookmark {
@@ -431,122 +433,83 @@ final class LibraryStore: ObservableObject {
         return result
     }
 
-    @discardableResult
-    func update(song: Song) throws -> MetadataUpdateResult {
+    struct MetadataSaveResult {
+        let success: Bool
+        let message: String
+        let song: Song
+    }
+
+    func update(song: Song) {
+        _ = updateMetadata(song: song)
+    }
+
+    func updateMetadata(song: Song) -> MetadataSaveResult {
         guard let index = library.songs.firstIndex(where: { $0.id == song.id }) else {
-            throw LibraryStoreError.songNotFound(song.id)
+            return MetadataSaveResult(success: false, message: "La canción ya no existe en la biblioteca.", song: song)
         }
         var updatedSong = song
         updatedSong.dateModified = Date().timeIntervalSince1970
-        var updateResult = MetadataUpdateResult(tags: nil, sourceWriteError: nil, updatedExternalOriginal: false)
-        if updatedSong.fileName.lowercased().hasSuffix(".mp3") {
-            let localTags = try ID3TagWriter.write(url: updatedSong.fileURL(musicDirectory), song: updatedSong)
-            updatedSong.extraMetadata = localTags.text
-            updateResult = MetadataUpdateResult(tags: localTags, sourceWriteError: nil, updatedExternalOriginal: false)
-            if externalSourceSongIDs.contains(updatedSong.id) {
-                do {
-                    let original = try writeOriginalMP3(song: updatedSong)
-                    updatedSong.fileHash = original.fileHash
-                    updatedSong.extraMetadata = original.tags.text
-                    updateResult = MetadataUpdateResult(
-                        tags: original.tags,
-                        sourceWriteError: nil,
-                        updatedExternalOriginal: true
-                    )
-                } catch {
-                    updateResult = MetadataUpdateResult(
-                        tags: localTags,
-                        sourceWriteError: error,
-                        updatedExternalOriginal: false
-                    )
-                }
-            } else {
-                updateResult = MetadataUpdateResult(
-                    tags: localTags,
-                    sourceWriteError: LibraryStoreError.sourceBookmarkMissing(updatedSong.originalName),
-                    updatedExternalOriginal: false
-                )
-            }
+
+        guard updatedSong.fileName.lowercased().hasSuffix(".mp3") else {
+            library.songs[index] = updatedSong
+            save()
+            objectWillChange.send()
+            return MetadataSaveResult(success: false, message: "Solo se admite escritura ID3 para archivos MP3.", song: updatedSong)
         }
+
+        let targets = writableTargets(for: updatedSong)
+        guard !targets.isEmpty else {
+            return MetadataSaveResult(success: false, message: "No hay permiso de escritura para el MP3 original ni copia interna.", song: updatedSong)
+        }
+
+        var anySuccess = false
+        var firstError: String?
+        for target in targets {
+            let scoped = target.startAccessingSecurityScopedResource()
+            defer { if scoped { target.stopAccessingSecurityScopedResource() } }
+            let res = ID3TagWriter.writeDetailed(url: target, song: updatedSong, artworkData: updatedSong.artworkData)
+            if res.success { anySuccess = true } else if firstError == nil { firstError = res.message }
+        }
+
+        guard anySuccess else {
+            return MetadataSaveResult(success: false, message: firstError ?? "No se pudo escribir en el archivo MP3.", song: updatedSong)
+        }
+
+        // Independent readback from the internal app copy (always readable by the app).
+        let internalURL = updatedSong.fileURL(musicDirectory)
+        let verified = MetadataReader.extract(url: internalURL)
+        updatedSong.title = verified.title.isEmpty ? updatedSong.title : verified.title
+        updatedSong.artist = verified.artist
+        updatedSong.album = verified.album
+        updatedSong.genre = verified.genre
+        updatedSong.year = verified.year
+        updatedSong.track = verified.track
+        updatedSong.artworkData = verified.artwork
+        updatedSong.extraMetadata = verified.extra
         library.songs[index] = updatedSong
         save()
         objectWillChange.send()
-        return updateResult
+
+        let wroteOriginal = targets.contains { $0.path != internalURL.path }
+        let msg = wroteOriginal
+            ? "Metadatos guardados en el MP3 original y en la copia interna."
+            : "Metadatos guardados en el MP3 interno. No se pudo confirmar escritura en el archivo original."
+        return MetadataSaveResult(success: true, message: msg, song: updatedSong)
     }
 
-    private func writeOriginalMP3(song: Song) throws -> (tags: MP3Tags.Tags, fileHash: String) {
-        guard let bookmark = sourceBookmarks[song.id] else {
-            throw LibraryStoreError.sourceBookmarkMissing(song.originalName)
-        }
-
-        var isStale = false
-        let sourceURL: URL
-        do {
-            sourceURL = try URL(
-                resolvingBookmarkData: bookmark,
-                options: [],
-                relativeTo: nil,
-                bookmarkDataIsStale: &isStale
-            )
-        } catch {
-            throw LibraryStoreError.sourceBookmarkInvalid(song.originalName)
-        }
-
-        guard sourceURL.startAccessingSecurityScopedResource() else {
-            throw LibraryStoreError.sourcePermissionDenied(song.originalName)
-        }
-        defer { sourceURL.stopAccessingSecurityScopedResource() }
-
-        if isStale {
-            let previousBookmark = sourceBookmarks[song.id]
-            do {
-                sourceBookmarks[song.id] = try sourceURL.bookmarkData(
-                    options: [],
-                    includingResourceValuesForKeys: nil,
-                    relativeTo: nil
-                )
-                try persistSourceAccess()
-            } catch {
-                sourceBookmarks[song.id] = previousBookmark
-                throw LibraryStoreError.sourceBookmarkPersistenceFailed(error.localizedDescription)
+    private func writableTargets(for song: Song) -> [URL] {
+        var urls: [URL] = []
+        if let bookmark = song.sourceBookmarkData {
+            var stale = false
+            if let original = try? URL(resolvingBookmarkData: bookmark, options: [], relativeTo: nil, bookmarkDataIsStale: &stale) {
+                urls.append(original)
             }
         }
-
-        let coordinator = NSFileCoordinator(filePresenter: nil)
-        var coordinationError: NSError?
-        var writeResult: Result<(tags: MP3Tags.Tags, fileHash: String), Error>?
-        coordinator.coordinate(
-            writingItemAt: sourceURL,
-            options: .forReplacing,
-            error: &coordinationError
-        ) { coordinatedURL in
-            writeResult = Result {
-                guard let currentHash = fileHash(coordinatedURL) else {
-                    throw LibraryStoreError.sourceWriteCoordinationFailed(L("metadata_source_hash_failed"))
-                }
-                guard currentHash == song.fileHash else {
-                    throw LibraryStoreError.sourceFileMismatch
-                }
-                let tags = try ID3TagWriter.write(url: coordinatedURL, song: song)
-                guard let updatedHash = fileHash(coordinatedURL) else {
-                    throw LibraryStoreError.sourceWriteCoordinationFailed(L("metadata_source_hash_failed"))
-                }
-                return (tags, updatedHash)
-            }
+        let internalURL = song.fileURL(musicDirectory)
+        if !urls.contains(where: { $0.path == internalURL.path }) {
+            urls.append(internalURL)
         }
-        if let coordinationError {
-            throw LibraryStoreError.sourceWriteCoordinationFailed(coordinationError.localizedDescription)
-        }
-        guard let writeResult else {
-            throw LibraryStoreError.sourceWriteCoordinationFailed(L("metadata_source_write_no_result"))
-        }
-        return try writeResult.get()
-    }
-
-    private func persistSourceAccess() throws {
-        let access = SourceAccessStore(bookmarks: sourceBookmarks, externalSongIDs: externalSourceSongIDs)
-        let data = try encoder.encode(access)
-        try data.write(to: sourceBookmarksURL, options: .atomic)
+        return urls
     }
 
     func delete(song: Song) {
@@ -755,3 +718,5 @@ final class LibraryStore: ObservableObject {
         save()
     }
 }
+
+

@@ -430,6 +430,26 @@ struct AppSettings: Codable {
         repeatMode = try values.decodeIfPresent(RepeatMode.self, forKey: .repeatMode) ?? .off
         volume = try values.decodeIfPresent(Float.self, forKey: .volume) ?? 1
     }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(crossfadeEnabled, forKey: .crossfadeEnabled)
+        try container.encode(crossfadeSeconds, forKey: .crossfadeSeconds)
+        try container.encode(fadeInEnabled, forKey: .fadeInEnabled)
+        try container.encode(fadeInSeconds, forKey: .fadeInSeconds)
+        try container.encode(fadeOutEnabled, forKey: .fadeOutEnabled)
+        try container.encode(fadeOutSeconds, forKey: .fadeOutSeconds)
+        try container.encode(theme, forKey: .theme)
+        try container.encode(accentColorID, forKey: .accentColorID)
+        try container.encode(language, forKey: .language)
+        try container.encode(sortMode, forKey: .sortMode)
+        try container.encode(sortDirection, forKey: .sortDirection)
+        try container.encode(playlistSortMode, forKey: .playlistSortMode)
+        try container.encode(playlistSortDirection, forKey: .playlistSortDirection)
+        try container.encode(shuffle, forKey: .shuffle)
+        try container.encode(repeatMode, forKey: .repeatMode)
+        try container.encode(volume, forKey: .volume)
+    }
 }
 
 func L(_ key: String) -> String {

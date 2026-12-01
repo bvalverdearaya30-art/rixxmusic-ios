@@ -69,60 +69,92 @@ struct ArtworkView: View {
     }
 }
 
+private struct MiniPlayerProgress: View {
+    @ObservedObject var clock: PlaybackClock
+    private var progressFraction: CGFloat {
+        guard clock.duration.isFinite, clock.duration > 0, clock.progress.isFinite else { return 0 }
+        return CGFloat(min(1, max(0, clock.progress / clock.duration)))
+    }
+
+    var body: some View {
+        GeometryReader { geometry in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.primary.opacity(0.12))
+                Capsule()
+                    .fill(Color.accentColor)
+                    .frame(width: geometry.size.width * progressFraction)
+            }
+        }
+        .frame(height: 2)
+    }
+}
+
 struct MiniPlayer: View {
     @EnvironmentObject var player: AudioEngine
 
     var body: some View {
         Group {
             if let song = player.currentSong {
-                HStack(spacing: 12) {
-                    Button { player.showFullPlayer = true } label: {
-                        ArtworkView(song.artworkData, cornerRadius: 12)
-                            .frame(width: 54, height: 54)
-                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.08), lineWidth: 1))
-                    }
-                    .buttonStyle(.plain)
-
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(song.displayTitle)
-                            .font(.subheadline.weight(.semibold))
-                            .lineLimit(1)
-                        Text(song.displayArtist)
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                            .lineLimit(1)
-                    }
-
-                    Spacer(minLength: 0)
-
-                    HStack(spacing: 16) {
-                        Button { player.previous() } label: {
-                            Image(systemName: "backward.fill")
-                                .font(.title3)
-                                .foregroundColor(.primary)
+                VStack(spacing: 0) {
+                    HStack(spacing: 10) {
+                        Button { player.showFullPlayer = true } label: {
+                            ArtworkView(song.artworkData, cornerRadius: 10)
+                                .frame(width: 40, height: 40)
+                                .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.primary.opacity(0.08), lineWidth: 1))
                         }
-                        Button { player.playPause() } label: {
-                            Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                                .font(.title3.weight(.bold))
-                                .foregroundColor(.white)
-                                .frame(width: 38, height: 38)
-                                .background(Color.petalPink, in: Circle())
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(Text(L("now_playing")))
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(song.displayTitle)
+                                .font(.subheadline.weight(.semibold))
+                                .lineLimit(1)
+                                .foregroundStyle(.primary)
+                            Text(song.displayArtist)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
                         }
-                        Button { player.next() } label: {
-                            Image(systemName: "forward.fill")
-                                .font(.title3)
-                                .foregroundColor(.primary)
+
+                        Spacer(minLength: 2)
+
+                        HStack(spacing: 12) {
+                            Button { player.previous() } label: {
+                                Image(systemName: "backward.fill")
+                                    .font(.system(size: 16, weight: .semibold))
+                                    .foregroundStyle(.primary)
+                                    .frame(width: 28, height: 38)
+                            }
+                            .accessibilityLabel(Text(L("previous")))
+
+                            Button { player.playPause() } label: {
+                                Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                                    .font(.system(size: 17, weight: .bold))
+                                    .foregroundStyle(.primary)
+                                    .frame(width: 28, height: 38)
+                            }
+                            .accessibilityLabel(Text(L(player.isPlaying ? "pause" : "play")))
+
+                            Button { player.next() } label: {
+                                Image(systemName: "forward.fill")
+                                    .font(.system(size: 16, weight: .semibold))
+                                    .foregroundStyle(.primary)
+                                    .frame(width: 28, height: 38)
+                            }
+                            .accessibilityLabel(Text(L("next")))
                         }
+                        .buttonStyle(.plain)
                     }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+
+                    MiniPlayerProgress(clock: player.clock)
+                        .padding(.horizontal, 12)
+                        .padding(.bottom, 5)
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 12)
-                .background { RoundedRectangle(cornerRadius: 26, style: .continuous).fill(.ultraThinMaterial).opacity(0.72) }
-                .overlay(
-                    RoundedRectangle(cornerRadius: 26, style: .continuous)
-                        .stroke(Color.white.opacity(0.08), lineWidth: 1)
-                )
-                .shadow(color: .black.opacity(0.18), radius: 12, y: 6)
+                .background(.ultraThinMaterial, in: Capsule())
+                .overlay(Capsule().strokeBorder(Color.primary.opacity(0.1), lineWidth: 1))
+                .shadow(color: .black.opacity(0.14), radius: 10, y: 4)
                 .transition(.move(edge: .bottom))
             }
         }
@@ -168,7 +200,7 @@ struct SongRow: View {
                 }
             } label: {
                 Image(systemName: "ellipsis")
-                    .foregroundColor(.petalPink)
+                .foregroundColor(.accentColor)
                     .padding(.leading, 4)
             }
         }
@@ -225,7 +257,7 @@ struct SongSortMenu: View {
             }
         } label: {
             Image(systemName: "arrow.up.arrow.down")
-                .foregroundColor(.petalPink)
+                .foregroundColor(.accentColor)
         }
         .accessibilityLabel(Text(L("sort_by")))
     }
@@ -284,7 +316,7 @@ struct PlaylistSortMenu: View {
             }
         } label: {
             Image(systemName: "arrow.up.arrow.down")
-                .foregroundColor(.petalPink)
+                .foregroundColor(.accentColor)
         }
         .accessibilityLabel(Text(L("sort_by")))
     }

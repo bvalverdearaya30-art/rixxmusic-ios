@@ -21,6 +21,7 @@ struct MetadataEditorView: View {
     @State private var showingPhotos = false
     @State private var showingFiles = false
     @State private var message = ""
+    @State private var dismissAfterMessage = false
 
     init(song: Song) {
         self.song = song
@@ -104,7 +105,9 @@ struct MetadataEditorView: View {
                 }
             }
             .alert(L("save"), isPresented: Binding(get: { !message.isEmpty }, set: { if !$0 { message = "" } })) {
-                Button(L("done")) { presentation.wrappedValue.dismiss() }
+                Button(L("done")) {
+                    if dismissAfterMessage { presentation.wrappedValue.dismiss() }
+                }
             } message: { Text(message) }
         }
     }
@@ -118,16 +121,31 @@ struct MetadataEditorView: View {
         updated.year = year.trimmingCharacters(in: .whitespaces)
         updated.track = Int(track) ?? 0
         updated.artworkData = cover
-        store.update(song: updated)
+        do {
+            try store.update(song: updated)
+        } catch {
+            dismissAfterMessage = false
+            message = "\(L("metadata_save_failed"))\n\(error.localizedDescription)"
+            return
+        }
+
+        var albumFailures: [String] = []
         if applyToAlbum {
             for other in store.library.songs where other.album == song.album && other.id != song.id {
                 var copy = other
                 copy.artworkData = albumCover ?? cover
-                store.update(song: copy)
+                do {
+                    try store.update(song: copy)
+                } catch {
+                    albumFailures.append("\(other.displayTitle): \(error.localizedDescription)")
+                }
             }
         }
         if player.currentSong?.id == song.id { player.currentSong = updated }
-        message = L("edited_note")
+        dismissAfterMessage = albumFailures.isEmpty
+        message = albumFailures.isEmpty
+            ? L("edited_note")
+            : "\(L("edited_note"))\n\(L("metadata_album_partial_failure"))\n\(albumFailures.joined(separator: "\n"))"
     }
 
     private func prettyID3Name(for key: String) -> String {

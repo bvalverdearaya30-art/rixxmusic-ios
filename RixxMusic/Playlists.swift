@@ -98,7 +98,7 @@ struct PlaylistDetailView: View {
                                     .disabled(songs.isEmpty)
                                 }
                                 .buttonStyle(.borderless)
-                                .foregroundColor(.petalPink)
+                                .foregroundColor(.accentColor)
                             }
                         }
                     }
@@ -228,12 +228,12 @@ struct PlaylistPickerView: View {
                             ArtworkView(playlist.artworkData).frame(width: 40, height: 40)
                             Text(playlist.name).foregroundColor(.primary)
                             Spacer()
-                            Image(systemName: "plus").foregroundColor(.petalPink)
+                            Image(systemName: "plus").foregroundColor(.accentColor)
                         }
                     }.buttonStyle(.borderless)
                 }
                 Button { showingNew = true } label: {
-                    Label(L("new_playlist"), systemImage: "plus.circle").foregroundColor(.petalPink)
+                    Label(L("new_playlist"), systemImage: "plus.circle").foregroundColor(.accentColor)
                 }
             }
             .navigationTitle(L("add_to_playlist"))
@@ -284,7 +284,7 @@ struct PlaylistSongPickerView: View {
                         store.add(songIDs: allSongs.filter { selected.contains($0.id) }.map(\.id), toPlaylist: playlistID)
                         dismiss()
                     }.disabled(selected.isEmpty)
-                }.buttonStyle(.borderless).foregroundColor(.petalPink)
+                }.buttonStyle(.borderless).foregroundColor(.accentColor)
                 ForEach(visible) { song in
                     Button {
                         if selected.contains(song.id) { selected.remove(song.id) }
@@ -298,7 +298,7 @@ struct PlaylistSongPickerView: View {
                             }
                             Spacer()
                             Image(systemName: existing.contains(song.id) || selected.contains(song.id) ? "checkmark.circle.fill" : "circle")
-                                .foregroundColor(existing.contains(song.id) ? .secondary : .petalPink)
+                                .foregroundColor(existing.contains(song.id) ? .secondary : .accentColor)
                         }.contentShape(Rectangle())
                     }.buttonStyle(.plain).disabled(existing.contains(song.id))
                 }
@@ -333,7 +333,7 @@ struct CoverEditorView: View {
                     Button(L("choose_photo")) { showingPhotos = true }
                     Button(L("choose_file")) { showingFiles = true }
                 }
-                .foregroundColor(.petalPink)
+                .foregroundColor(.accentColor)
                 Spacer()
             }
             .padding()

@@ -20,18 +20,79 @@ final class RixxMusicTests: XCTestCase {
         return url
     }
 
+    func testAccentColorDefaultsAndPersistsAcrossSettingsEncoding() throws {
+        let previousSettings = Data(#"{"theme":"dark"}"#.utf8)
+        let migrated = try JSONDecoder().decode(AppSettings.self, from: previousSettings)
+        XCTAssertEqual(migrated.accentColor, .original)
+
+        var settings = AppSettings()
+        settings.accentColor = .spotify
+        let encoded = try JSONEncoder().encode(settings)
+        let decoded = try JSONDecoder().decode(AppSettings.self, from: encoded)
+        XCTAssertEqual(decoded.accentColor, .spotify)
+    }
+
+    func testAccentColorPaletteUsesRequestedHexValues() {
+        XCTAssertEqual(AccentColorOption.allCases.map(\.hexValue), [
+            0xFA243C, 0x0091FF, 0x1ED760, 0xBF5AF2, 0xFF9F0A, 0xFFD60A,
+            0x64D2FF, 0xFF375F, 0x5E5CE6, 0xFF6961, 0xD4AF37
+        ])
+    }
+
     func testID3WriterPreservesAudioAndWritesFrames() throws {
         let dir = try tempDirectory()
         let url = dir.appendingPathComponent("song.mp3")
         let audio = Data([0x01, 0x02, 0x03, 0x04])
         try audio.write(to: url)
-        XCTAssertTrue(ID3TagWriter.write(url: url, song: makeSong()))
+        try ID3TagWriter.write(url: url, song: makeSong())
         let tagged = try Data(contentsOf: url)
         XCTAssertEqual(String(data: tagged.prefix(3), encoding: .ascii), "ID3")
         XCTAssertNotNil(tagged.range(of: Data("TIT2".utf8)))
         XCTAssertNotNil(tagged.range(of: Data("TPE1".utf8)))
         XCTAssertNotNil(tagged.range(of: Data("APIC".utf8)))
         XCTAssertEqual(tagged.suffix(audio.count), audio)
+    }
+
+    func testID3WriterReplacesExistingTagsWithoutChangingAudioBytes() throws {
+        let dir = try tempDirectory()
+        let url = dir.appendingPathComponent("song.mp3")
+        let audio = Data([0x11, 0x22, 0x33, 0x44])
+        try audio.write(to: url)
+
+        var original = makeSong()
+        original.extraMetadata = ["publisher": "Rixx Records"]
+        try ID3TagWriter.write(url: url, song: original)
+
+        var withID3v1 = try Data(contentsOf: url)
+        var oldTag = Data(repeating: 0, count: 128)
+        oldTag.replaceSubrange(0..<3, with: Data("TAG".utf8))
+        withID3v1.append(oldTag)
+        try withID3v1.write(to: url)
+
+        var updated = original
+        updated.title = "Updated title"
+        updated.genre = "Jazz"
+        try ID3TagWriter.write(url: url, song: updated)
+
+        let saved = try Data(contentsOf: url)
+        let tags = MP3Tags.read(url)
+        XCTAssertEqual(saved.suffix(audio.count), audio)
+        XCTAssertEqual(tags.text["TIT2"], "Updated title")
+        XCTAssertEqual(tags.text["TPE1"], original.artist)
+        XCTAssertEqual(tags.text["TALB"], original.album)
+        XCTAssertEqual(tags.text["TCON"], "Jazz")
+        XCTAssertEqual(tags.text["TDRC"], original.year)
+        XCTAssertEqual(tags.text["TRCK"], String(original.track))
+        XCTAssertEqual(tags.text["publisher"], "Rixx Records")
+        XCTAssertEqual(tags.artwork, original.artworkData)
+        XCTAssertNil(saved.range(of: Data("TAG".utf8)))
+    }
+
+    func testID3WriterReportsReadFailure() throws {
+        let url = try tempDirectory().appendingPathComponent("missing.mp3")
+        XCTAssertThrowsError(try ID3TagWriter.write(url: url, song: makeSong())) { error in
+            XCTAssertNotNil(error.localizedDescription)
+        }
     }
 
     func testFLACReaderParsesVorbisComments() throws {

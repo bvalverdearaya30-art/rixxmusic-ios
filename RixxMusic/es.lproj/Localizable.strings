@@ -65,6 +65,19 @@
 "fade_out" = "Fade Out";
 "playback" = "Reproducción";
 "appearance" = "Apariencia";
+"accent_color" = "Color de acento";
+"accent_original" = "Original de RixxMusic";
+"accent_appleMusic" = "Azul Apple Music";
+"accent_spotify" = "Verde Spotify";
+"accent_purple" = "Morado";
+"accent_orange" = "Naranja";
+"accent_yellow" = "Amarillo";
+"accent_turquoise" = "Turquesa";
+"accent_pink" = "Rosa";
+"accent_indigo" = "Índigo";
+"accent_coral" = "Rojo coral";
+"accent_gold" = "Dorado";
+"selected" = "Seleccionado";
 "language" = "Idioma";
 "theme" = "Tema";
 "sort_by" = "Ordenar por";
@@ -90,7 +103,13 @@
 "off" = "Desactivado";
 "all" = "Todo";
 "one" = "Una";
-"edited_note" = "Metadatos guardados en la biblioteca. Los archivos MP3 también se actualizan en disco.";
+"edited_note" = "Metadatos guardados en la biblioteca y en el MP3. La calidad del audio no cambia.";
+"metadata_save_failed" = "No se pudieron guardar los metadatos. El archivo MP3 no se modificó.";
+"metadata_read_error" = "No se pudo leer el MP3:";
+"metadata_write_error" = "No se pudo actualizar el MP3:";
+"metadata_invalid_mp3" = "El archivo MP3 no contiene audio:";
+"metadata_song_not_found" = "La canción ya no está en la biblioteca:";
+"metadata_album_partial_failure" = "No se pudieron escribir algunas portadas en sus archivos MP3:";
 "storage" = "Almacenamiento";
 "version" = "Versión";
 

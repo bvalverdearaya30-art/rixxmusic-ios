@@ -24,6 +24,27 @@ enum RootTab: String, CaseIterable, Identifiable, Hashable {
     }
 }
 
+private struct LibraryTabIcon: View {
+    var body: some View {
+        VStack(spacing: 1) {
+            Capsule().frame(width: 11, height: 2)
+            Capsule().frame(width: 16, height: 2)
+            Capsule().frame(width: 21, height: 2)
+            ZStack {
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .fill(Color.accentColor)
+                Image(systemName: "music.note")
+                    .font(.system(size: 12, weight: .heavy))
+                    .foregroundStyle(Color.primary)
+            }
+            .frame(width: 23, height: 16)
+        }
+        .foregroundStyle(Color.accentColor)
+        .frame(width: 24, height: 25)
+        .accessibilityHidden(true)
+    }
+}
+
 struct ContentView: View {
     @EnvironmentObject var store: LibraryStore
     @EnvironmentObject var player: AudioEngine
@@ -38,7 +59,13 @@ struct ContentView: View {
                 .tabItem { Label(RootTab.favorites.title, systemImage: RootTab.favorites.icon) }
                 .tag(RootTab.favorites)
             tabContent(for: .library)
-                .tabItem { Label(RootTab.library.title, systemImage: RootTab.library.icon) }
+                .tabItem {
+                    Label {
+                        Text(RootTab.library.title)
+                    } icon: {
+                        LibraryTabIcon()
+                    }
+                }
                 .tag(RootTab.library)
             tabContent(for: .albums)
                 .tabItem { Label(RootTab.albums.title, systemImage: RootTab.albums.icon) }
@@ -47,7 +74,6 @@ struct ContentView: View {
                 .tabItem { Label(RootTab.settings.title, systemImage: RootTab.settings.icon) }
                 .tag(RootTab.settings)
         }
-        .tint(.petalPink)
         .fullScreenCover(isPresented: $player.showFullPlayer) { FullPlayerView() }
         .preferredColorScheme(colorScheme)
         .background(Color.clear)
@@ -263,7 +289,7 @@ struct AlbumLibraryView: View {
         List {
             if showingSearch {
                 HStack {
-                    Image(systemName: "magnifyingglass").foregroundColor(.petalPink)
+                    Image(systemName: "magnifyingglass").foregroundColor(.accentColor)
                     TextField(L("search_albums"), text: $query).focused($searchFocused)
                     if !query.isEmpty {
                         Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
@@ -298,7 +324,7 @@ struct AlbumLibraryView: View {
                     showingSearch.toggle()
                     if showingSearch { searchFocused = true } else { query = ""; searchFocused = false }
                 } label: {
-                    Image(systemName: showingSearch ? "xmark" : "magnifyingglass").foregroundColor(.petalPink)
+                    Image(systemName: showingSearch ? "xmark" : "magnifyingglass").foregroundColor(.accentColor)
                 }
                 .accessibilityLabel(Text(L("search_albums")))
             }
@@ -336,7 +362,7 @@ private struct AlbumDetailView: View {
                             }
                         }
                         .buttonStyle(.borderless)
-                        .foregroundColor(.petalPink)
+                        .foregroundColor(.accentColor)
                     }
                 }
             }
@@ -365,7 +391,7 @@ struct LibrarySectionRow: View {
         HStack(spacing: 18) {
             Image(systemName: icon)
                 .font(.system(size: 24, weight: .semibold))
-                .foregroundColor(.petalPink)
+                .foregroundColor(.accentColor)
                 .frame(width: 30)
             Text(title)
                 .font(.title3.weight(.semibold))
@@ -405,7 +431,7 @@ struct SongListView: View {
         List {
             if showingSearch {
                 HStack {
-                    Image(systemName: "magnifyingglass").foregroundColor(.petalPink)
+                    Image(systemName: "magnifyingglass").foregroundColor(.accentColor)
                     TextField(L("search_songs"), text: $query).focused($searchFocused)
                     if !query.isEmpty { Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.borderless) }
                 }
@@ -421,7 +447,7 @@ struct SongListView: View {
                     } label: {
                         Label("\(L("add_to_playlist")) (\(selectedIDs.count))", systemImage: "music.note.list")
                     }.disabled(selectedIDs.isEmpty)
-                }.buttonStyle(.borderless).foregroundColor(.petalPink)
+                }.buttonStyle(.borderless).foregroundColor(.accentColor)
             }
             if visibleSongs.isEmpty {
                 Text(L(songs.isEmpty ? "no_songs" : "no_results")).foregroundColor(.secondary)
@@ -431,7 +457,7 @@ struct SongListView: View {
                         Button { toggleSelection(song.id) } label: {
                             HStack(spacing: 12) {
                                 Image(systemName: selectedIDs.contains(song.id) ? "checkmark.circle.fill" : "circle")
-                                    .foregroundColor(.petalPink).font(.title2)
+                                    .foregroundColor(.accentColor).font(.title2)
                                 ArtworkView(song.artworkData).frame(width: 48, height: 48)
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(song.displayTitle).font(.body.weight(.medium)).lineLimit(1)
@@ -465,7 +491,7 @@ struct SongListView: View {
                 Button {
                     if selecting { endSelection() } else { selecting = true }
                 } label: { Text(L(selecting ? "cancel" : "select_multiple_songs")) }
-                    .foregroundColor(.petalPink).disabled(songs.isEmpty && !selecting)
+                    .foregroundColor(.accentColor).disabled(songs.isEmpty && !selecting)
                 SongSortMenu(mode: store.settings.sortMode, direction: store.settings.sortDirection) { mode, direction in
                     store.updateSettings {
                         $0.sortMode = mode
@@ -475,7 +501,7 @@ struct SongListView: View {
                 Button {
                     showingSearch.toggle()
                     if showingSearch { searchFocused = true } else { query = ""; searchFocused = false }
-                } label: { Image(systemName: showingSearch ? "xmark" : "magnifyingglass").foregroundColor(.petalPink) }
+                } label: { Image(systemName: showingSearch ? "xmark" : "magnifyingglass").foregroundColor(.accentColor) }
                 .accessibilityLabel(Text(L("search_songs")))
             }
         }
@@ -516,7 +542,7 @@ struct GroupedListView: View {
         List {
             if showingSearch {
                 HStack {
-                    Image(systemName: "magnifyingglass").foregroundColor(.petalPink)
+                    Image(systemName: "magnifyingglass").foregroundColor(.accentColor)
                     TextField(L(isAlbums ? "search_albums" : "search"), text: $query).focused($searchFocused)
                     if !query.isEmpty { Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.borderless) }
                 }
@@ -535,7 +561,7 @@ struct GroupedListView: View {
                 Button {
                     showingSearch.toggle()
                     if showingSearch { searchFocused = true } else { query = ""; searchFocused = false }
-                } label: { Image(systemName: showingSearch ? "xmark" : "magnifyingglass").foregroundColor(.petalPink) }
+                } label: { Image(systemName: showingSearch ? "xmark" : "magnifyingglass").foregroundColor(.accentColor) }
                 .accessibilityLabel(Text(L(isAlbums ? "search_albums" : "search")))
             }
         }

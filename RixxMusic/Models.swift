@@ -212,6 +212,30 @@ enum ThemeMode: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+enum AccentColorOption: String, Codable, CaseIterable, Identifiable {
+    case original, appleMusic, spotify, purple, orange, yellow, turquoise, pink, indigo, coral, gold
+
+    var id: String { rawValue }
+
+    var hexValue: UInt32 {
+        switch self {
+        case .original: return 0xFA243C
+        case .appleMusic: return 0x0091FF
+        case .spotify: return 0x1ED760
+        case .purple: return 0xBF5AF2
+        case .orange: return 0xFF9F0A
+        case .yellow: return 0xFFD60A
+        case .turquoise: return 0x64D2FF
+        case .pink: return 0xFF375F
+        case .indigo: return 0x5E5CE6
+        case .coral: return 0xFF6961
+        case .gold: return 0xD4AF37
+        }
+    }
+
+    var label: String { L("accent_\(rawValue)") }
+}
+
 enum LanguageMode: String, Codable, CaseIterable, Identifiable {
     case system, es, en
     var id: String { rawValue }
@@ -321,6 +345,7 @@ struct AppSettings: Codable {
     var fadeOutEnabled = false
     var fadeOutSeconds: Double = 2
     var theme: ThemeMode = .dark
+    var accentColor: AccentColorOption = .original
     var language: LanguageMode = .system
     var sortMode: SortMode = .dateAdded
     var sortDirection: SortDirection = .descending
@@ -332,7 +357,7 @@ struct AppSettings: Codable {
 
     private enum CodingKeys: String, CodingKey {
         case crossfadeEnabled, crossfadeSeconds, fadeInEnabled, fadeInSeconds, fadeOutEnabled, fadeOutSeconds
-        case theme, language, sortMode, sortDirection, playlistSortMode, playlistSortDirection
+        case theme, accentColor, language, sortMode, sortDirection, playlistSortMode, playlistSortDirection
         case shuffle, repeatMode, volume
     }
 
@@ -347,6 +372,7 @@ struct AppSettings: Codable {
         fadeOutEnabled = try values.decodeIfPresent(Bool.self, forKey: .fadeOutEnabled) ?? false
         fadeOutSeconds = try values.decodeIfPresent(Double.self, forKey: .fadeOutSeconds) ?? 2
         theme = try values.decodeIfPresent(ThemeMode.self, forKey: .theme) ?? .dark
+        accentColor = try values.decodeIfPresent(AccentColorOption.self, forKey: .accentColor) ?? .original
         language = try values.decodeIfPresent(LanguageMode.self, forKey: .language) ?? .system
         sortMode = try values.decodeIfPresent(SortMode.self, forKey: .sortMode) ?? .dateAdded
         sortDirection = try values.decodeIfPresent(SortDirection.self, forKey: .sortDirection) ?? .descending

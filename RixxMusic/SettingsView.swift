@@ -86,6 +86,35 @@ struct SettingsView: View {
                 }
             }
 
+            Section(L("accent_color")) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: 6), spacing: 14) {
+                    ForEach(AccentColorOption.allCases) { option in
+                        let isSelected = store.settings.accentColor == option
+                        Button {
+                            store.updateSettings { $0.accentColor = option }
+                        } label: {
+                            Circle()
+                                .fill(option.color)
+                                .frame(width: 32, height: 32)
+                                .overlay(Circle().strokeBorder(Color.primary.opacity(0.2), lineWidth: 1))
+                                .overlay {
+                                    if isSelected {
+                                        Image(systemName: "checkmark")
+                                            .font(.system(size: 13, weight: .bold))
+                                            .foregroundStyle(option.contrastingForeground)
+                                    }
+                                }
+                                .frame(maxWidth: .infinity)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(option.label)
+                        .accessibilityValue(isSelected ? L("selected") : "")
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+
             Section(L("backup")) {
                 Text(L("backup_note")).font(.caption).foregroundColor(.secondary)
                 Button(L("create_backup")) {

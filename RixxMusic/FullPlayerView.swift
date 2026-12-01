@@ -45,7 +45,7 @@ struct FullPlayerView: View {
                                 Button { store.toggleFavorite(song.id) } label: {
                                     Image(systemName: store.isFavorite(song.id) ? "star.fill" : "star")
                                         .font(.system(size: 18, weight: .semibold))
-                                        .foregroundColor(store.isFavorite(song.id) ? .petalPink : .white)
+                                        .foregroundColor(store.isFavorite(song.id) ? .accentColor : .white)
                                         .frame(width: 36, height: 36).background(.white.opacity(0.17), in: Circle())
                                 }.accessibilityLabel(Text(L("favorites")))
                                 Menu {
@@ -71,11 +71,11 @@ struct FullPlayerView: View {
                             HStack {
                                 Button { cycleRepeat() } label: {
                                     Image(systemName: player.repeatMode == .one ? "repeat.1" : "repeat")
-                                        .foregroundColor(player.repeatMode == .off ? .white.opacity(0.75) : .petalPink)
+                                        .foregroundColor(player.repeatMode == .off ? .white.opacity(0.75) : .accentColor)
                                         .frame(width: 44, height: 44)
                                 }.frame(maxWidth: .infinity).accessibilityLabel(Text("Repetir"))
                                 Button { toggleShuffle() } label: {
-                                    Image(systemName: "shuffle").foregroundColor(player.shuffle ? .petalPink : .white.opacity(0.75))
+                                    Image(systemName: "shuffle").foregroundColor(player.shuffle ? .accentColor : .white.opacity(0.75))
                                         .frame(width: 44, height: 44)
                                 }.frame(maxWidth: .infinity).accessibilityLabel(Text("Aleatorio"))
                                 Button { showQueue = true } label: {
@@ -243,11 +243,13 @@ private struct PlaybackVolumeView: View {
 // The public iOS control adjusts the active route's system media volume and
 // follows hardware buttons. No private slider lookup or synthetic events.
 private struct SystemVolumeSlider: UIViewRepresentable {
+    @EnvironmentObject var store: LibraryStore
+
     func makeUIView(context: Context) -> MPVolumeView {
         let view = MPVolumeView(frame: .zero)
         view.showsVolumeSlider = true
         view.showsRouteButton = false
-        view.tintColor = .white
+        view.tintColor = UIColor(store.settings.accentColor.color)
         // Keep the native system-volume control, but render only its track.
         let transparentThumb = UIGraphicsImageRenderer(size: CGSize(width: 1, height: 1)).image { _ in }
         view.setVolumeThumbImage(transparentThumb, for: .normal)
@@ -259,7 +261,9 @@ private struct SystemVolumeSlider: UIViewRepresentable {
         return view
     }
 
-    func updateUIView(_ uiView: MPVolumeView, context: Context) {}
+    func updateUIView(_ uiView: MPVolumeView, context: Context) {
+        uiView.tintColor = UIColor(store.settings.accentColor.color)
+    }
 }
 
 struct QueueView: View {
@@ -309,7 +313,7 @@ struct QueueView: View {
                 Text(song.displayArtist).font(.caption).foregroundColor(.secondary)
             }
             Spacer()
-            if current { Image(systemName: "waveform").foregroundColor(.petalPink) }
+            if current { Image(systemName: "waveform").foregroundColor(.accentColor) }
         }
     }
 }
@@ -367,7 +371,7 @@ private struct QueueSongSearchView: View {
                                     Text(song.displayArtist).font(.caption).foregroundColor(.secondary)
                                 }
                                 Spacer()
-                                Image(systemName: "text.insert").foregroundColor(.petalPink)
+                                Image(systemName: "text.insert").foregroundColor(.accentColor)
                             }
                             .contentShape(Rectangle())
                         }
@@ -404,7 +408,7 @@ private struct PlayerTrackSlider: View {
             let fraction = min(1, max(0, value / max(maximum, 0.001)))
             ZStack(alignment: .leading) {
                 Capsule().fill(Color.white.opacity(0.23)).frame(height: 6)
-                Capsule().fill(Color.white.opacity(0.84)).frame(width: width * CGFloat(fraction), height: 6)
+                Capsule().fill(Color.accentColor).frame(width: width * CGFloat(fraction), height: 6)
                 if thumb {
                     Circle().fill(Color.white.opacity(0.92)).frame(width: 12, height: 12)
                         .offset(x: min(width - 12, max(0, width * CGFloat(fraction) - 6)))

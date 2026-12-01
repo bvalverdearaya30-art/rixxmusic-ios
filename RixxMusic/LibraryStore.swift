@@ -9,6 +9,17 @@ struct ImportSummary {
     var failures: [String] = []
 }
 
+enum LibraryStoreError: LocalizedError {
+    case songNotFound(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .songNotFound(let id):
+            return "\(L("metadata_song_not_found")) \(id)"
+        }
+    }
+}
+
 final class LibraryStore: ObservableObject {
     static let shared = LibraryStore()
 
@@ -246,14 +257,16 @@ final class LibraryStore: ObservableObject {
         return result
     }
 
-    func update(song: Song) {
-        guard let index = library.songs.firstIndex(where: { $0.id == song.id }) else { return }
+    func update(song: Song) throws {
+        guard let index = library.songs.firstIndex(where: { $0.id == song.id }) else {
+            throw LibraryStoreError.songNotFound(song.id)
+        }
         var updatedSong = song
         updatedSong.dateModified = Date().timeIntervalSince1970
-        library.songs[index] = updatedSong
         if updatedSong.fileName.lowercased().hasSuffix(".mp3") {
-            _ = ID3TagWriter.write(url: updatedSong.fileURL(musicDirectory), song: updatedSong)
+            try ID3TagWriter.write(url: updatedSong.fileURL(musicDirectory), song: updatedSong)
         }
+        library.songs[index] = updatedSong
         save()
         objectWillChange.send()
     }

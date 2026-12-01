@@ -118,6 +118,7 @@ private final class EQTapState {
 }
 
 struct EqualizerView: View {
+    @EnvironmentObject var store: LibraryStore
     @ObservedObject private var eq = Equalizer.shared
     @State private var showBands = false
     var body: some View {
@@ -127,8 +128,8 @@ struct EqualizerView: View {
                     HStack(spacing: 8) { ForEach(Equalizer.presets, id: \.0) { preset in
                         Button { eq.select(preset.0,preset.1) } label: {
                             Text(preset.0).font(.subheadline.weight(.semibold)).padding(.horizontal,16).padding(.vertical,10)
-                                .background(eq.config.preset == preset.0 ? Color.petalPink : Color.clear, in: Capsule())
-                                .foregroundColor(eq.config.preset == preset.0 ? .black : .primary)
+                                .background(eq.config.preset == preset.0 ? Color.accentColor : Color.clear, in: Capsule())
+                                .foregroundColor(eq.config.preset == preset.0 ? store.settings.accentColor.contrastingForeground : .primary)
                         }.buttonStyle(.plain)
                     } }.padding(6)
                 }.background(.ultraThinMaterial,in: Capsule()).padding(.horizontal)
@@ -145,7 +146,7 @@ struct EqualizerView: View {
                     HStack { Text("Preamplificador").fontWeight(.semibold); Spacer(); Text(String(format: "%+.1f dB",eq.config.preamp)).monospacedDigit() }
                     HStack {
                         Button { eq.change { $0.preamp = max(-12,$0.preamp-1) } } label: { Image(systemName: "minus.circle.fill").font(.title2) }
-                        Slider(value: Binding(get: {eq.config.preamp},set: {v in eq.change {$0.preamp = v}}),in: -12...12,step: 0.5).tint(.primary)
+                        Slider(value: Binding(get: {eq.config.preamp},set: {v in eq.change {$0.preamp = v}}),in: -12...12,step: 0.5).tint(.accentColor)
                         Button { eq.change { $0.preamp = min(12,$0.preamp+1) } } label: { Image(systemName: "plus.circle.fill").font(.title2) }
                     }.foregroundColor(.primary)
                 }.padding(.horizontal,20)
@@ -155,7 +156,7 @@ struct EqualizerView: View {
                     if eq.config.preset == "Custom" { Button { showBands = true } label: { HStack { Text("Personalizado"); Spacer(); Image(systemName: "checkmark") } }.foregroundColor(.primary) }
                     ForEach(Equalizer.presets,id: \.0) { preset in
                         Button { eq.select(preset.0,preset.1) } label: {
-                            HStack { Text(preset.0).font(.body.weight(.semibold)); Spacer(); if eq.config.preset == preset.0 { Image(systemName: "checkmark").foregroundColor(.petalPink) } }.padding(.vertical,10)
+                            HStack { Text(preset.0).font(.body.weight(.semibold)); Spacer(); if eq.config.preset == preset.0 { Image(systemName: "checkmark").foregroundColor(.accentColor) } }.padding(.vertical,10)
                         }.foregroundColor(.primary)
                     }
                 }.listStyle(.plain)

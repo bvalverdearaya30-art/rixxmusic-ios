@@ -19,12 +19,17 @@ jobs:
         run: xcodegen generate --spec project.yml
 
       - name: Unit tests
-        run: >-
-          xcodebuild test
-          -project RixxMusic.xcodeproj
-          -scheme RixxMusic
-          -destination 'platform=iOS Simulator,name=iPhone 16,OS=latest'
-          CODE_SIGNING_ALLOWED=NO
+        run: |
+          DEVICE_ID="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; data=json.load(sys.stdin); print(next((device["udid"] for runtime in data["devices"].values() for device in runtime if device.get("isAvailable") and device["name"].startswith("iPhone")), ""))')"
+          if [ -z "$DEVICE_ID" ]; then
+            echo "No available iPhone Simulator was found." >&2
+            exit 1
+          fi
+          xcodebuild test \
+            -project RixxMusic.xcodeproj \
+            -scheme RixxMusic \
+            -destination "platform=iOS Simulator,id=${DEVICE_ID}" \
+            CODE_SIGNING_ALLOWED=NO
 
       - name: Build unsigned IPA
         run: chmod +x Scripts/build_unsigned_ipa.sh && ./Scripts/build_unsigned_ipa.sh

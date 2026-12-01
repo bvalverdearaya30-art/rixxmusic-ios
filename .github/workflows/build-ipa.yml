@@ -37,7 +37,6 @@ jobs:
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-<<<<<<< HEAD
           name: RixxMusic_1.0.9_unsigned_ipa
           path: build/RixxMusic_1.0.9_unsigned.ipa
           if-no-files-found: error

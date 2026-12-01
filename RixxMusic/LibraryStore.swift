@@ -556,6 +556,12 @@ final class LibraryStore: ObservableObject {
         return try writeResult.get()
     }
 
+    private func persistSourceAccess() throws {
+        let access = SourceAccessStore(bookmarks: sourceBookmarks, externalSongIDs: externalSourceSongIDs)
+        let data = try encoder.encode(access)
+        try data.write(to: sourceBookmarksURL, options: .atomic)
+    }
+
     func delete(song: Song) {
         library.songs.removeAll { $0.id == song.id }
         let removedBookmark = sourceBookmarks.removeValue(forKey: song.id) != nil

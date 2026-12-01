@@ -30,38 +30,6 @@ struct MetadataEditorView: View {
     @State private var activeSheet: MetadataEditorSheet?
     @State private var showOriginalRelinkButton = false
     @State private var message = ""
-    @Simport SwiftUI
-import UIKit
-import UniformTypeIdentifiers
-
-private enum MetadataEditorSheet: String, Identifiable {
-    case photos
-    case originalMP3
-
-    var id: String { rawValue }
-}
-
-struct MetadataEditorView: View {
-    @EnvironmentObject var store: LibraryStore
-    @EnvironmentObject var player: AudioEngine
-    @Environment(\.presentationMode) private var presentation
-    let song: Song
-    @State private var sourceSong: Song
-
-    @State private var title: String
-    @State private var artist: String
-    @State private var album: String
-    @State private var genre: String
-    @State private var year: String
-    @State private var track: String
-    @State private var cover: Data?
-    @State private var albumCover: Data?
-    @State private var applyToAlbum = false
-    @State private var pickerTarget = 0
-    @State private var showingFiles = false
-    @State private var activeSheet: MetadataEditorSheet?
-    @State private var showOriginalRelinkButton = false
-    @State private var message = ""
     @State private var dismissAfterMessage = false
     @State private var isSaving = false
     @State private var detectedMetadata: [String: String]
@@ -138,12 +106,13 @@ struct MetadataEditorView: View {
                 }
 
                 Section {
-                    Text("Los metadatos mostrados se leen del archivo MP3 guardado.")
+                    Text("Los metadatos ID3 detectados se leen del archivo MP3 guardado.")
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
             }
             .navigationTitle(L("edit_metadata"))
+            .onAppear { refreshDetectedMetadataFromFile() }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(L("cancel")) { presentation.wrappedValue.dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -213,7 +182,6 @@ struct MetadataEditorView: View {
             return
         }
 
-        // Refresh from independent readback / store state.
         let refreshed = store.song(withID: updated.id) ?? updated
         sourceSong = refreshed
         detectedMetadata = MP3Tags.read(refreshed.fileURL(store.musicDirectory)).text
@@ -227,9 +195,9 @@ struct MetadataEditorView: View {
                 var copy = other
                 copy.artworkData = art
                 do {
-                    let r = try store.update(song: copy)
-                    if let err = r.sourceWriteError {
-                        albumSourceWarnings.append("\(other.displayTitle): \(err.localizedDescription)")
+                    let albumResult = try store.update(song: copy)
+                    if let error = albumResult.sourceWriteError {
+                        albumSourceWarnings.append("\(other.displayTitle): \(error.localizedDescription)")
                     }
                 } catch {
                     albumFailures.append("\(other.displayTitle): \(error.localizedDescription)")
@@ -237,7 +205,9 @@ struct MetadataEditorView: View {
             }
         }
 
-        if player.currentSong?.id == song.id { player.currentSong = store.song(withID: song.id) ?? refreshed }
+        if player.currentSong?.id == song.id {
+            player.currentSong = store.song(withID: song.id) ?? refreshed
+        }
         dismissAfterMessage = result.sourceWriteError == nil && albumFailures.isEmpty
         if let sourceWriteError = result.sourceWriteError {
             showOriginalRelinkButton = true
@@ -256,14 +226,9 @@ struct MetadataEditorView: View {
 
     private func refreshDetectedMetadataFromFile() {
         let current = store.song(withID: song.id) ?? sourceSong
-        let url = current.fileURL(store.musicDirectory)
-        let tags = MP3Tags.read(url)
-        if !tags.text.isEmpty {
-            detectedMetadata = tags.text
-        } else {
-            detectedMetadata = current.extraMetadata ?? [:]
-        }
         sourceSong = current
+        let tags = MP3Tags.read(current.fileURL(store.musicDirectory))
+        detectedMetadata = tags.text.isEmpty ? (current.extraMetadata ?? [:]) : tags.text
     }
 
     private func prettyID3Name(for key: String) -> String {
@@ -302,4 +267,3 @@ private struct MetadataFieldEditor: View {
         .padding(.vertical, 4)
     }
 }
-

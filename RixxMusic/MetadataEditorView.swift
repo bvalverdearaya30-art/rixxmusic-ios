@@ -30,6 +30,38 @@ struct MetadataEditorView: View {
     @State private var activeSheet: MetadataEditorSheet?
     @State private var showOriginalRelinkButton = false
     @State private var message = ""
+    @Simport SwiftUI
+import UIKit
+import UniformTypeIdentifiers
+
+private enum MetadataEditorSheet: String, Identifiable {
+    case photos
+    case originalMP3
+
+    var id: String { rawValue }
+}
+
+struct MetadataEditorView: View {
+    @EnvironmentObject var store: LibraryStore
+    @EnvironmentObject var player: AudioEngine
+    @Environment(\.presentationMode) private var presentation
+    let song: Song
+    @State private var sourceSong: Song
+
+    @State private var title: String
+    @State private var artist: String
+    @State private var album: String
+    @State private var genre: String
+    @State private var year: String
+    @State private var track: String
+    @State private var cover: Data?
+    @State private var albumCover: Data?
+    @State private var applyToAlbum = false
+    @State private var pickerTarget = 0
+    @State private var showingFiles = false
+    @State private var activeSheet: MetadataEditorSheet?
+    @State private var showOriginalRelinkButton = false
+    @State private var message = ""
     @State private var dismissAfterMessage = false
     @State private var isSaving = false
     @State private var detectedMetadata: [String: String]
@@ -222,6 +254,18 @@ struct MetadataEditorView: View {
         }
     }
 
+    private func refreshDetectedMetadataFromFile() {
+        let current = store.song(withID: song.id) ?? sourceSong
+        let url = current.fileURL(store.musicDirectory)
+        let tags = MP3Tags.read(url)
+        if !tags.text.isEmpty {
+            detectedMetadata = tags.text
+        } else {
+            detectedMetadata = current.extraMetadata ?? [:]
+        }
+        sourceSong = current
+    }
+
     private func prettyID3Name(for key: String) -> String {
         switch key {
         case "TIT2", "v1title": return "Nombre de la canción"
@@ -258,3 +302,4 @@ private struct MetadataFieldEditor: View {
         .padding(.vertical, 4)
     }
 }
+

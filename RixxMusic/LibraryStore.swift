@@ -454,6 +454,9 @@ final class LibraryStore: ObservableObject {
                     let original = try writeOriginalMP3(song: updatedSong)
                     updatedSong.fileHash = original.fileHash
                     updatedSong.extraMetadata = original.tags.text
+                    if let currentBookmark = sourceBookmarks[updatedSong.id] {
+                        updatedSong.sourceBookmarkData = currentBookmark
+                    }
                     updateResult = MetadataUpdateResult(tags: original.tags, sourceWriteError: nil, updatedExternalOriginal: true)
                     wroteOriginal = true
                 } catch {
@@ -466,8 +469,10 @@ final class LibraryStore: ObservableObject {
                     updatedSong.extraMetadata = original.tags.text
                     updateResult = MetadataUpdateResult(tags: original.tags, sourceWriteError: nil, updatedExternalOriginal: true)
                     wroteOriginal = true
-                    sourceBookmarks[updatedSong.id] = bookmark
+                    let storedBookmark = sourceBookmarks[updatedSong.id] ?? bookmark
+                    sourceBookmarks[updatedSong.id] = storedBookmark
                     externalSourceSongIDs.insert(updatedSong.id)
+                    updatedSong.sourceBookmarkData = storedBookmark
                     try? persistSourceAccess()
                 } catch {
                     originalWriteError = error

@@ -171,31 +171,33 @@ struct SongRow: View {
     @State private var editing = false
     @State private var playlistRequest: PlaylistAddRequest?
 
+    private var currentSong: Song { store.song(withID: song.id) ?? song }
+
     var body: some View {
         HStack(spacing: 12) {
             Button {
-                if let onPlay { onPlay(song) }
-                else { player.play(song: song, context: context) }
+                if let onPlay { onPlay(currentSong) }
+                else { player.play(song: currentSong, context: context) }
             } label: {
                 HStack(spacing: 12) {
-                    ArtworkView(song.artworkData).frame(width: 48, height: 48)
+                    ArtworkView(currentSong.artworkData).frame(width: 48, height: 48)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(song.displayTitle).font(.body.weight(.medium)).lineLimit(1)
-                        Text("\(song.displayArtist) · \(song.displayAlbum)").font(.caption).foregroundColor(.secondary).lineLimit(1)
+                        Text(currentSong.displayTitle).font(.body.weight(.medium)).lineLimit(1)
+                        Text("\(currentSong.displayArtist) · \(currentSong.displayAlbum)").font(.caption).foregroundColor(.secondary).lineLimit(1)
                     }
                     Spacer(minLength: 0)
                 }
             }
             .buttonStyle(.plain)
             Menu {
-                Button { player.playNext(song: song) } label: { Label(L("play_next"), systemImage: "text.insert") }
-                Button { store.toggleFavorite(song.id) } label: {
-                    Label(store.isFavorite(song.id) ? L("remove_from_favorites") : L("add_to_favorites"),
-                          systemImage: store.isFavorite(song.id) ? "heart.fill" : "heart")
+                Button { player.playNext(song: currentSong) } label: { Label(L("play_next"), systemImage: "text.insert") }
+                Button { store.toggleFavorite(currentSong.id) } label: {
+                    Label(store.isFavorite(currentSong.id) ? L("remove_from_favorites") : L("add_to_favorites"),
+                          systemImage: store.isFavorite(currentSong.id) ? "heart.fill" : "heart")
                 }
-                Button { playlistRequest = PlaylistAddRequest(songIDs: [song.id]) } label: { Label(L("add_to_playlist"), systemImage: "music.note.list") }
+                Button { playlistRequest = PlaylistAddRequest(songIDs: [currentSong.id]) } label: { Label(L("add_to_playlist"), systemImage: "music.note.list") }
                 Button { editing = true } label: { Label(L("edit_metadata"), systemImage: "square.and.pencil") }
-                Button(role: .destructive) { store.delete(song: song) } label: {
+                Button(role: .destructive) { store.delete(song: currentSong) } label: {
                     Label(L("remove_from_library"), systemImage: "trash")
                 }
             } label: {
@@ -204,7 +206,7 @@ struct SongRow: View {
                     .padding(.leading, 4)
             }
         }
-        .sheet(isPresented: $editing) { MetadataEditorView(song: song) }
+        .sheet(isPresented: $editing) { MetadataEditorView(song: currentSong) }
         .sheet(item: $playlistRequest) { request in PlaylistPickerView(songIDs: request.songIDs) }
     }
 }

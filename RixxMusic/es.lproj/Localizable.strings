@@ -56,6 +56,8 @@
 "remove_from_playlist" = "Eliminar de la lista de reproducción";
 "play_next" = "Reproducir a continuación";
 "add_to_playlist" = "Añadir a playlist";
+"add_songs_from_library" = "Agregar canciones de la biblioteca";
+"add_songs_from_files" = "Agregar canciones desde Archivos";
 "add_to_favorites" = "Añadir a favoritos";
 "remove_from_favorites" = "Quitar de favoritos";
 "created" = "Creada";

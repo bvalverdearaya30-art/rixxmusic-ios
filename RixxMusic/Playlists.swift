@@ -64,7 +64,7 @@ struct PlaylistDetailView: View {
     @State private var renameText = ""
     @State private var editMode: EditMode = .inactive
     private enum Editor: String, Identifiable {
-        case cover, songs
+        case cover, songs, files
         var id: String { rawValue }
     }
     @State private var editor: Editor?
@@ -72,6 +72,8 @@ struct PlaylistDetailView: View {
     @State private var playlistRequest: PlaylistAddRequest?
     @State private var editingSong: Song?
     @State private var albumDestination: AlbumGroup?
+    @State private var showingAddOptions = false
+    @State private var importMessage = ""
     @State private var query = ""
     @State private var showingSearch = false
     @FocusState private var searchFocused: Bool
@@ -83,10 +85,22 @@ struct PlaylistDetailView: View {
             set: { if !$0 { albumDestination = nil } }
         )
     }
+    private var importTypes: [UTType] {
+        var types: [UTType] = [.audio]
+        for ext in ["mp3", "m4a", "aac", "flac", "wav"] {
+            if let type = UTType(filenameExtension: ext) { types.append(type) }
+        }
+        return types
+    }
+
     private var songs: [Song] {
         guard let playlist else { return [] }
         return store.songs(in: playlist)
     }
+    private var playlistArtworkData: Data? {
+        playlist?.artworkData ?? songs.first(where: { $0.artworkData != nil })?.artworkData
+    }
+
     private var visibleSongs: [Song] {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return songs }
@@ -99,28 +113,28 @@ struct PlaylistDetailView: View {
         Group {
             if let playlist {
                 List {
-                    Section {
-                        HStack(spacing: 14) {
-                            ArtworkView(playlist.artworkData, cornerRadius: 12).frame(width: 92, height: 92)
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text(playlist.name).font(.title3.weight(.bold))
-                                Text("\(songs.count) \(L("songs"))").font(.caption).foregroundColor(.secondary)
-                                HStack(spacing: 14) {
-                                    Button { if let first = songs.first { player.play(song: first, context: songs, name: playlist.name) } } label: {
-                                        Label(L("play"), systemImage: "play.fill").font(.caption)
-                                    }
-                                    .disabled(songs.isEmpty)
-                                    Button {
-                                        let shuffled = songs.shuffled()
-                                        if let first = shuffled.first { player.play(song: first, context: shuffled, name: playlist.name) }
-                                    } label: { Label(L("shuffle"), systemImage: "shuffle").font(.caption) }
-                                    .disabled(songs.isEmpty)
-                                }
-                                .buttonStyle(.borderless)
-                                .foregroundColor(.accentColor)
+                    CollectionDetailHeader(
+                        artworkData: playlistArtworkData,
+                        title: playlist.name,
+                        subtitle: "\(songs.count) \(L("songs"))",
+                        isDisabled: songs.isEmpty,
+                        isAddDisabled: store.isImporting,
+                        onShuffle: {
+                            let shuffled = songs.shuffled()
+                            if let first = shuffled.first {
+                                player.play(song: first, context: shuffled, name: playlist.name)
                             }
-                        }
-                    }
+                        },
+                        onPlay: {
+                            if let first = songs.first {
+                                player.play(song: first, context: songs, name: playlist.name)
+                            }
+                        },
+                        onAdd: { showingAddOptions = true }
+                    )
+                    .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
+                    .listRowSeparator(.hidden)
+
                     if showingSearch {
                         HStack {
                             Image(systemName: "magnifyingglass").foregroundColor(.accentColor)
@@ -132,59 +146,57 @@ struct PlaylistDetailView: View {
                             }
                         }
                     }
-                    Section {
-                        if visibleSongs.isEmpty && !songs.isEmpty && !query.isEmpty {
-                            Text(L("no_results")).foregroundColor(.secondary)
-                        }
-                        ForEach(visibleSongs) { song in
-                            HStack(spacing: 10) {
-                                Button {
-                                    player.play(song: song, context: visibleSongs, name: playlist.name)
-                                } label: {
-                                    HStack(spacing: 10) {
-                                        ArtworkView(song.artworkData).frame(width: 42, height: 42)
-                                        VStack(alignment: .leading, spacing: 2) {
-                                            Text(song.displayTitle).font(.subheadline).foregroundColor(.primary)
-                                            Text(song.displayArtist).font(.caption).foregroundColor(.secondary)
-                                        }
-                                        Spacer()
+                    if visibleSongs.isEmpty && !songs.isEmpty && !query.isEmpty {
+                        Text(L("no_results")).foregroundColor(.secondary)
+                    }
+                    ForEach(visibleSongs) { song in
+                        HStack(spacing: 10) {
+                            Button {
+                                player.play(song: song, context: visibleSongs, name: playlist.name)
+                            } label: {
+                                HStack(spacing: 10) {
+                                    ArtworkView(song.artworkData).frame(width: 42, height: 42)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(song.displayTitle).font(.subheadline).foregroundColor(.primary)
+                                        Text(song.displayArtist).font(.caption).foregroundColor(.secondary)
                                     }
-                                    .contentShape(Rectangle())
+                                    Spacer()
                                 }
-                                .buttonStyle(.plain)
-                                Menu {
-                                    Button { player.playNext(song: song) } label: {
-                                        Label(L("play_next"), systemImage: "text.insert")
-                                    }
-                                    Button { store.toggleFavorite(song.id) } label: {
-                                        Label(store.isFavorite(song.id) ? L("remove_from_favorites") : L("add_to_favorites"),
-                                              systemImage: store.isFavorite(song.id) ? "heart.fill" : "heart")
-                                    }
-                                    Button { playlistRequest = PlaylistAddRequest(songIDs: [song.id]) } label: {
-                                        Label(L("add_to_playlist"), systemImage: "music.note.list")
-                                    }
-                                    Button { editingSong = song } label: {
-                                        Label(L("edit_metadata"), systemImage: "square.and.pencil")
-                                    }
-                                    Button(role: .destructive) {
-                                        store.remove(songID: song.id, fromPlaylist: playlist.id)
-                                    } label: {
-                                        Label(L("remove_from_playlist"), systemImage: "trash")
-                                    }
-                                    if let album = store.albumGroup(containing: song.id) {
-                                        Button { albumDestination = album } label: {
-                                            Label(L("go_to_album"), systemImage: "square.stack")
-                                        }
-                                    }
-                                } label: {
-                                    Image(systemName: "ellipsis").font(.headline).foregroundColor(.secondary).frame(width: 30, height: 30)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            Menu {
+                                Button { player.playNext(song: song) } label: {
+                                    Label(L("play_next"), systemImage: "text.insert")
                                 }
+                                Button { store.toggleFavorite(song.id) } label: {
+                                    Label(store.isFavorite(song.id) ? L("remove_from_favorites") : L("add_to_favorites"),
+                                          systemImage: store.isFavorite(song.id) ? "heart.fill" : "heart")
+                                }
+                                Button { playlistRequest = PlaylistAddRequest(songIDs: [song.id]) } label: {
+                                    Label(L("add_to_playlist"), systemImage: "music.note.list")
+                                }
+                                Button { editingSong = song } label: {
+                                    Label(L("edit_metadata"), systemImage: "square.and.pencil")
+                                }
+                                Button(role: .destructive) {
+                                    store.remove(songID: song.id, fromPlaylist: playlist.id)
+                                } label: {
+                                    Label(L("remove_from_playlist"), systemImage: "trash")
+                                }
+                                if let album = store.albumGroup(containing: song.id) {
+                                    Button { albumDestination = album } label: {
+                                        Label(L("go_to_album"), systemImage: "square.stack")
+                                    }
+                                }
+                            } label: {
+                                Image(systemName: "ellipsis").font(.headline).foregroundColor(.secondary).frame(width: 30, height: 30)
                             }
                         }
-                        .onMove { indices, newOffset in
-                            guard query.isEmpty else { return }
-                            store.moveSong(inPlaylist: playlist.id, from: indices, to: newOffset)
-                        }
+                    }
+                    .onMove { indices, newOffset in
+                        guard query.isEmpty else { return }
+                        store.moveSong(inPlaylist: playlist.id, from: indices, to: newOffset)
                     }
                 }
                 .background {
@@ -202,7 +214,21 @@ struct PlaylistDetailView: View {
                     }
                     .hidden()
                 }
+                .listStyle(.plain)
                 .environment(\.editMode, $editMode)
+                .confirmationDialog(L("add_to_playlist"), isPresented: $showingAddOptions, titleVisibility: .visible) {
+                    Button(L("add_songs_from_library")) { editor = .songs }
+                    Button(L("add_songs_from_files")) { editor = .files }
+                    Button(L("cancel"), role: .cancel) {}
+                }
+                .alert(L("import_music"), isPresented: Binding(
+                    get: { !importMessage.isEmpty },
+                    set: { if !$0 { importMessage = "" } }
+                )) {
+                    Button(L("done"), role: .cancel) { importMessage = "" }
+                } message: {
+                    Text(importMessage)
+                }
                 .toolbar {
                     ToolbarItem(placement: .navigationBarTrailing) {
                         Button {
@@ -262,6 +288,23 @@ struct PlaylistDetailView: View {
                 }
             case .songs:
                 PlaylistSongPickerView(playlistID: playlistID)
+            case .files:
+                OpenInPlaceDocumentPicker(
+                    contentTypes: importTypes,
+                    allowsMultipleSelection: true,
+                    onPick: { urls in
+                        editor = nil
+                        store.importURLs(urls) { summary in
+                            let addedCount = store.add(songIDs: summary.songIDs, toPlaylist: playlistID)
+                            importMessage = "\(L("imported")): \(summary.imported) · \(L("duplicates")): \(summary.duplicates) · \(L("add_to_playlist")): \(addedCount)"
+                            if !summary.failures.isEmpty {
+                                importMessage += "\n\n\(summary.failures.joined(separator: "\n"))"
+                            }
+                        }
+                    },
+                    onCancel: { editor = nil }
+                )
+                .ignoresSafeArea()
             }
         }
         .sheet(item: $playlistRequest) { request in

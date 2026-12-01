@@ -379,51 +379,47 @@ struct AlbumLibraryView: View {
 
 struct AlbumDetailView: View {
     @EnvironmentObject private var player: AudioEngine
+    @State private var playlistRequest: PlaylistAddRequest?
     let album: AlbumGroup
 
     private var songs: [Song] { album.songs }
 
     var body: some View {
         List {
-            Section {
-                HStack(spacing: 14) {
-                    ArtworkView(songs.first?.artworkData, cornerRadius: 12).frame(width: 92, height: 92)
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(album.title).font(.title3.weight(.bold))
-                        Text(album.artist).font(.caption).foregroundColor(.secondary)
-                        Text("\(songs.count) \(L("songs"))").font(.caption).foregroundColor(.secondary)
-                        HStack(spacing: 14) {
-                            Button {
-                                if let first = songs.first { play(first) }
-                            } label: {
-                                Label(L("play"), systemImage: "play.fill").font(.caption)
-                            }
-                            Button {
-                                guard let first = songs.randomElement() else { return }
-                                let order = AlbumOrganizer.playbackOrder(startingAt: first, in: songs, shuffled: true)
-                                player.play(song: first, context: order, name: album.title)
-                            } label: {
-                                Label(L("shuffle"), systemImage: "shuffle").font(.caption)
-                            }
-                        }
-                        .buttonStyle(.borderless)
-                        .foregroundColor(.accentColor)
-                    }
-                }
-            }
-            Section {
-                ForEach(songs) { song in
-                    SongRow(song: song, context: songs, onPlay: { play($0) })
-                }
+            CollectionDetailHeader(
+                artworkData: songs.first(where: { $0.artworkData != nil })?.artworkData,
+                title: album.title,
+                subtitle: album.artist,
+                isDisabled: songs.isEmpty,
+                isAddDisabled: songs.isEmpty,
+                onShuffle: shuffle,
+                onPlay: { if let first = songs.first { play(first) } },
+                onAdd: { playlistRequest = PlaylistAddRequest(songIDs: songs.map(\.id)) }
+            )
+            .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
+            .listRowSeparator(.hidden)
+
+            ForEach(songs) { song in
+                SongRow(song: song, context: songs, onPlay: { play($0) })
             }
         }
+        .listStyle(.plain)
         .navigationTitle(album.title)
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(item: $playlistRequest) { request in
+            PlaylistPickerView(songIDs: request.songIDs)
+        }
     }
 
     private func play(_ song: Song) {
         let order = AlbumOrganizer.playbackOrder(startingAt: song, in: songs, shuffled: player.shuffle)
         player.play(song: song, context: order, name: album.title)
+    }
+
+    private func shuffle() {
+        guard let first = songs.randomElement() else { return }
+        let order = AlbumOrganizer.playbackOrder(startingAt: first, in: songs, shuffled: true)
+        player.play(song: first, context: order, name: album.title)
     }
 }
 

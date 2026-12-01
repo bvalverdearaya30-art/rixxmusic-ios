@@ -66,14 +66,14 @@ struct FullPlayerView: View {
                             }
                             PlaybackProgressView(clock: player.clock, player: player).padding(.top, 19)
                             HStack {
-                                Button { player.previous() } label: { Image(systemName: "backward.fill").font(.system(size: 34)) }
+                                Button { player.previous() } label: { Image(systemName: "backward.fill").font(.system(size: 30)) }
                                     .frame(maxWidth: .infinity).accessibilityLabel(Text("Anterior"))
-                                Button { player.toggle() } label: { Image(systemName: player.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 48)) }
+                                Button { player.toggle() } label: { Image(systemName: player.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 42)) }
                                     .frame(maxWidth: .infinity).accessibilityLabel(Text(player.isPlaying ? "Pausar" : "Reproducir"))
-                                Button { player.next() } label: { Image(systemName: "forward.fill").font(.system(size: 34)) }
+                                Button { player.next() } label: { Image(systemName: "forward.fill").font(.system(size: 30)) }
                                     .frame(maxWidth: .infinity).accessibilityLabel(Text("Siguiente"))
-                            }.frame(height: 100)
-                            PlaybackVolumeView()
+                            }.frame(height: 88)
+                            PlaybackVolumeView().padding(.top, 8)
                             HStack {
                                 Button { cycleRepeat() } label: {
                                     Image(systemName: player.repeatMode == .one ? "repeat.1" : "repeat")
@@ -87,7 +87,7 @@ struct FullPlayerView: View {
                                 Button { showQueue = true } label: {
                                     Image(systemName: "list.bullet").frame(width: 44, height: 44)
                                 }.frame(maxWidth: .infinity).accessibilityLabel(Text(L("queue")))
-                            }.font(.system(size: 23, weight: .medium)).padding(.top, 14)
+                            }.font(.system(size: 23, weight: .medium)).padding(.top, 18)
                         }
                         .padding(.horizontal, max(24, geo.size.width * 0.08)).padding(.bottom, 14)
                         .frame(minHeight: geo.size.height, alignment: .center)
@@ -247,12 +247,10 @@ private struct PlaybackVolumeView: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: "speaker.fill")
-                .offset(y: -4)
             SystemVolumeSlider()
                 .frame(height: 28)
                 .accessibilityLabel(Text(L("device_volume")))
             Image(systemName: "speaker.wave.3.fill")
-                .offset(y: -4)
         }.foregroundColor(.white.opacity(0.75))
     }
 }

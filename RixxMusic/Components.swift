@@ -95,62 +95,74 @@ struct MiniPlayer: View {
     var body: some View {
         Group {
             if let song = player.currentSong {
-                VStack(spacing: 0) {
-                    HStack(spacing: 10) {
-                        Button { player.showFullPlayer = true } label: {
+                ZStack {
+                    Button { player.showFullPlayer = true } label: {
+                        Capsule()
+                            .fill(Color.clear)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text(L("now_playing")))
+
+                    VStack(spacing: 0) {
+                        HStack(spacing: 10) {
                             ArtworkView(song.artworkData, cornerRadius: 10)
                                 .frame(width: 40, height: 40)
                                 .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.primary.opacity(0.08), lineWidth: 1))
+
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(song.displayTitle)
+                                    .font(.subheadline.weight(.semibold))
+                                    .lineLimit(1)
+                                    .foregroundStyle(.primary)
+                                Text(song.displayArtist)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+
+                            Spacer(minLength: 2)
+
+                            HStack(spacing: 12) {
+                                Button { player.previous() } label: {
+                                    Image(systemName: "backward.fill")
+                                        .font(.system(size: 16, weight: .semibold))
+                                        .foregroundStyle(.primary)
+                                        .frame(width: 28, height: 38)
+                                }
+                                .accessibilityLabel(Text(L("previous")))
+
+                                Button { player.playPause() } label: {
+                                    Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                                        .font(.system(size: 17, weight: .bold))
+                                        .foregroundStyle(.primary)
+                                        .frame(width: 28, height: 38)
+                                }
+                                .accessibilityLabel(Text(L(player.isPlaying ? "pause" : "play")))
+
+                                Button { player.next() } label: {
+                                    Image(systemName: "forward.fill")
+                                        .font(.system(size: 16, weight: .semibold))
+                                        .foregroundStyle(.primary)
+                                        .frame(width: 28, height: 38)
+                                }
+                                .accessibilityLabel(Text(L("next")))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+
+                        Button { player.showFullPlayer = true } label: {
+                            MiniPlayerProgress(clock: player.clock)
+                                .padding(.horizontal, 12)
+                                .padding(.bottom, 5)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(Text(L("now_playing")))
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(song.displayTitle)
-                                .font(.subheadline.weight(.semibold))
-                                .lineLimit(1)
-                                .foregroundStyle(.primary)
-                            Text(song.displayArtist)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-
-                        Spacer(minLength: 2)
-
-                        HStack(spacing: 12) {
-                            Button { player.previous() } label: {
-                                Image(systemName: "backward.fill")
-                                    .font(.system(size: 16, weight: .semibold))
-                                    .foregroundStyle(.primary)
-                                    .frame(width: 28, height: 38)
-                            }
-                            .accessibilityLabel(Text(L("previous")))
-
-                            Button { player.playPause() } label: {
-                                Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                                    .font(.system(size: 17, weight: .bold))
-                                    .foregroundStyle(.primary)
-                                    .frame(width: 28, height: 38)
-                            }
-                            .accessibilityLabel(Text(L(player.isPlaying ? "pause" : "play")))
-
-                            Button { player.next() } label: {
-                                Image(systemName: "forward.fill")
-                                    .font(.system(size: 16, weight: .semibold))
-                                    .foregroundStyle(.primary)
-                                    .frame(width: 28, height: 38)
-                            }
-                            .accessibilityLabel(Text(L("next")))
-                        }
-                        .buttonStyle(.plain)
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-
-                    MiniPlayerProgress(clock: player.clock)
-                        .padding(.horizontal, 12)
-                        .padding(.bottom, 5)
                 }
                 .background(.ultraThinMaterial, in: Capsule())
                 .overlay(Capsule().strokeBorder(Color.primary.opacity(0.1), lineWidth: 1))
@@ -159,6 +171,72 @@ struct MiniPlayer: View {
             }
         }
         .animation(.easeInOut, value: player.currentSong?.id)
+    }
+}
+
+struct CollectionDetailHeader: View {
+    let artworkData: Data?
+    let title: String
+    let subtitle: String
+    let isDisabled: Bool
+    let isAddDisabled: Bool
+    let onShuffle: () -> Void
+    let onPlay: () -> Void
+    let onAdd: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ArtworkView(artworkData, cornerRadius: 4)
+                .aspectRatio(4 / 3, contentMode: .fit)
+                .frame(maxWidth: .infinity)
+
+            Text(title)
+                .font(.title2.weight(.bold))
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .padding(.top, 46)
+
+            Text(subtitle)
+                .font(.system(size: 17, weight: .medium))
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+                .lineLimit(1)
+                .padding(.top, 4)
+
+            HStack(spacing: 14) {
+                circularAction("shuffle", label: L("shuffle"), disabled: isDisabled, action: onShuffle)
+
+                Button(action: onPlay) {
+                    Label(L("play"), systemImage: "play.fill")
+                        .font(.system(size: 17, weight: .semibold))
+                        .frame(width: 158, height: 48)
+                        .background(Color.accentColor, in: Capsule())
+                        .foregroundColor(.white)
+                }
+                .buttonStyle(.plain)
+                .disabled(isDisabled)
+
+                circularAction("plus", label: L("add_to_playlist"), disabled: isAddDisabled, action: onAdd)
+            }
+            .padding(.top, 12)
+            .padding(.bottom, 20)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 14)
+        .padding(.top, 8)
+    }
+
+    private func circularAction(_ symbol: String, label: String, disabled: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 20, weight: .semibold))
+                .frame(width: 48, height: 48)
+                .background(Color.primary.opacity(0.08), in: Circle())
+                .foregroundColor(.accentColor)
+        }
+        .buttonStyle(.plain)
+        .disabled(disabled)
+        .accessibilityLabel(Text(label))
     }
 }
 

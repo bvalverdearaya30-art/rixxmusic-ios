@@ -7,6 +7,7 @@ struct ImportSummary {
     var imported = 0
     var duplicates = 0
     var failures: [String] = []
+    var songIDs: [String] = []
 }
 
 struct MetadataUpdateResult {
@@ -247,6 +248,9 @@ final class LibraryStore: ObservableObject {
         var importedSongs: [Song] = []
         var bookmarks: [String: Data] = [:]
         var externalSourceIDs = Set<String>()
+        var songIDsByHash = Dictionary(existingSongs.map { ($0.fileHash, $0.id) },
+                                       uniquingKeysWith: { first, _ in first })
+        var includedSongIDs = Set<String>()
 
         for source in files {
             let ext = source.pathExtension.lowercased()
@@ -261,6 +265,9 @@ final class LibraryStore: ObservableObject {
             }
             if seen.contains(hash) {
                 summary.duplicates += 1
+                if let songID = songIDsByHash[hash], includedSongIDs.insert(songID).inserted {
+                    summary.songIDs.append(songID)
+                }
                 if ext == "mp3", let existingSong = existingSongs.first(where: { $0.fileHash == hash }) {
                     externalSourceIDs.insert(existingSong.id)
                     do {
@@ -322,6 +329,10 @@ final class LibraryStore: ObservableObject {
                 sourceBookmarkData: bookmark
             )
             importedSongs.append(song)
+            songIDsByHash[hash] = songID
+            if includedSongIDs.insert(songID).inserted {
+                summary.songIDs.append(songID)
+            }
             if let sourceBookmark {
                 bookmarks[songID] = sourceBookmark
             }

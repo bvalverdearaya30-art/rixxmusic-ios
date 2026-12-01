@@ -100,7 +100,7 @@ struct ContentView: View {
             if player.currentSong != nil {
                 MiniPlayer()
                     .padding(.horizontal, 10)
-                    .padding(.vertical, 8)
+                    .padding(.vertical, 4)
             }
         }
     }

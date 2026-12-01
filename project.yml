@@ -21,8 +21,9 @@ targets:
         CFBundleDisplayName: RixxMusic
         CFBundleName: RixxMusic
         CFBundleIdentifier: com.wiwyxuper.rixxmusic
-        CFBundleShortVersionString: "1.0.8"
-        CFBundleVersion: "108"
+<<<<<<< HEAD
+        CFBundleShortVersionString: "1.0.9"
+        CFBundleVersion: "109"
         LSRequiresIPhoneOS: true
         UILaunchScreen: {}
         UIRequiredDeviceCapabilities:

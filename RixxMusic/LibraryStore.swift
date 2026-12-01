@@ -127,6 +127,7 @@ final class LibraryStore: ObservableObject {
             settings = value
         } else { settings = AppSettings() }
         UserDefaults.standard.set(settings.language.rawValue, forKey: "petal.language")
+        UserDefaults.standard.set(settings.accentColorID, forKey: "petal.accentColorID")
         repairImportedMetadata()
     }
 
@@ -723,6 +724,7 @@ final class LibraryStore: ObservableObject {
         sortedCache = nil
         sortedSubsetCache = nil
         albumGroupsCache = nil
+        UserDefaults.standard.set(settings.accentColorID, forKey: "petal.accentColorID")
         saveSettings()
     }
 

@@ -59,6 +59,46 @@ struct SettingsView: View {
                 Picker(L("theme"), selection: enumBinding(\.theme, default: .system)) {
                     ForEach(ThemeMode.allCases) { Text($0.label).tag($0) }
                 }
+
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Color de acento")
+                        .font(.body)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 14)], spacing: 14) {
+                        ForEach(AccentColorOption.allCases) { option in
+                            Button {
+                                store.updateSettings { $0.accentColorID = option.rawValue }
+                            } label: {
+                                ZStack {
+                                    Circle()
+                                        .fill(option.color)
+                                        .frame(width: 40, height: 40)
+                                    if store.settings.accentColorID == option.rawValue {
+                                        Image(systemName: "checkmark")
+                                            .font(.system(size: 16, weight: .bold))
+                                            .foregroundColor(.white)
+                                    }
+                                }
+                                .frame(width: 44, height: 44)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(Text(option.name))
+                        }
+                    }
+                    .padding(.vertical, 4)
+
+                    Text(store.settings.accentColor.name)
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+
+                    if store.settings.accentColorID != AccentColorOption.original.rawValue {
+                        Button("Restaurar color original") {
+                            store.updateSettings { $0.accentColorID = AccentColorOption.original.rawValue }
+                        }
+                        .font(.caption)
+                    }
+                }
+                .padding(.vertical, 4)
+
                 Picker(L("language"), selection: enumBinding(\.language, default: .system)) {
                     ForEach(LanguageMode.allCases) { Text($0.label).tag($0) }
                 }
@@ -126,7 +166,7 @@ struct SettingsView: View {
 
             Section(L("storage")) {
                 Text(storageText).font(.caption)
-                Text("\(L("version")) 1.0.8").font(.caption).foregroundColor(.secondary)
+                Text("\(L("version")) 1.0.9").font(.caption).foregroundColor(.secondary)
             }
         }
         .navigationTitle(L("settings"))

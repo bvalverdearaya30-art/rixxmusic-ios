@@ -337,6 +337,43 @@ enum RepeatMode: Int, Codable, CaseIterable, Identifiable {
     var id: Int { rawValue }
 }
 
+enum AccentColorOption: String, Codable, CaseIterable, Identifiable {
+    case original, appleBlue, spotifyGreen, purple, orange, yellow, turquoise, pink, indigo, coral, gold
+    var id: String { rawValue }
+
+    var name: String {
+        switch self {
+        case .original: return "Color original de RixxMusic"
+        case .appleBlue: return "Azul Apple Music"
+        case .spotifyGreen: return "Verde Spotify"
+        case .purple: return "Morado"
+        case .orange: return "Naranja"
+        case .yellow: return "Amarillo"
+        case .turquoise: return "Turquesa"
+        case .pink: return "Rosa"
+        case .indigo: return "Índigo"
+        case .coral: return "Rojo coral"
+        case .gold: return "Dorado"
+        }
+    }
+
+    var hex: UInt32 {
+        switch self {
+        case .original: return 0xFA243C
+        case .appleBlue: return 0x0091FF
+        case .spotifyGreen: return 0x1ED760
+        case .purple: return 0xBF5AF2
+        case .orange: return 0xFF9F0A
+        case .yellow: return 0xFFD60A
+        case .turquoise: return 0x64D2FF
+        case .pink: return 0xFF375F
+        case .indigo: return 0x5E5CE6
+        case .coral: return 0xFF6961
+        case .gold: return 0xD4AF37
+        }
+    }
+}
+
 struct AppSettings: Codable {
     var crossfadeEnabled = false
     var crossfadeSeconds: Double = 4
@@ -354,11 +391,17 @@ struct AppSettings: Codable {
     var shuffle = false
     var repeatMode: RepeatMode = .off
     var volume: Float = 1
+    var accentColorID: String = AccentColorOption.original.rawValue
+
+    var accentColor: AccentColorOption {
+        get { AccentColorOption(rawValue: accentColorID) ?? .original }
+        set { accentColorID = newValue.rawValue }
+    }
 
     private enum CodingKeys: String, CodingKey {
         case crossfadeEnabled, crossfadeSeconds, fadeInEnabled, fadeInSeconds, fadeOutEnabled, fadeOutSeconds
         case theme, accentColor, language, sortMode, sortDirection, playlistSortMode, playlistSortDirection
-        case shuffle, repeatMode, volume
+        case shuffle, repeatMode, volume, accentColorID
     }
 
     init() {}
@@ -381,6 +424,7 @@ struct AppSettings: Codable {
         shuffle = try values.decodeIfPresent(Bool.self, forKey: .shuffle) ?? false
         repeatMode = try values.decodeIfPresent(RepeatMode.self, forKey: .repeatMode) ?? .off
         volume = try values.decodeIfPresent(Float.self, forKey: .volume) ?? 1
+        accentColorID = try values.decodeIfPresent(String.self, forKey: .accentColorID) ?? AccentColorOption.original.rawValue
     }
 }
 

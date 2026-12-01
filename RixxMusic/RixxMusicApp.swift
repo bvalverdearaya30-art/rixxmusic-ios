@@ -27,9 +27,26 @@ struct RixxMusicApp: App {
 }
 
 extension Color {
-    static let petalPink = Color(red: 250 / 255, green: 36 / 255, blue: 60 / 255)
+    static var petalPink: Color { AccentColorOption.current.color }
     static let petalDeep = Color(red: 186 / 255, green: 18 / 255, blue: 48 / 255)
     static let petalBackground = Color(red: 0.99, green: 0.96, blue: 0.98)
+
+    init(hex: UInt32, alpha: Double = 1) {
+        self.init(.sRGB,
+                  red: Double((hex >> 16) & 0xFF) / 255,
+                  green: Double((hex >> 8) & 0xFF) / 255,
+                  blue: Double(hex & 0xFF) / 255,
+                  opacity: alpha)
+    }
+}
+
+extension AccentColorOption {
+    var color: Color { Color(hex: hex) }
+
+    static var current: AccentColorOption {
+        let raw = UserDefaults.standard.string(forKey: "petal.accentColorID") ?? AccentColorOption.original.rawValue
+        return AccentColorOption(rawValue: raw) ?? .original
+    }
 }
 
 extension AccentColorOption {

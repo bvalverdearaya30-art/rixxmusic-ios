@@ -18,7 +18,7 @@ enum RootTab: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .playlists: return "music.note.list"
         case .favorites: return "heart.fill"
-        case .library: return "music.note"
+        case .library: return "play.square.stack.fill"
         case .albums: return "square.stack.fill"
         case .settings: return "gearshape.fill"
         }

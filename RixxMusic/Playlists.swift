@@ -71,11 +71,21 @@ struct PlaylistDetailView: View {
     @State private var coverData: Data?
     @State private var playlistRequest: PlaylistAddRequest?
     @State private var editingSong: Song?
+    @State private var query = ""
+    @State private var showingSearch = false
+    @FocusState private var searchFocused: Bool
 
     private var playlist: Playlist? { store.library.playlists.first { $0.id == playlistID } }
     private var songs: [Song] {
         guard let playlist else { return [] }
         return store.songs(in: playlist)
+    }
+    private var visibleSongs: [Song] {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return songs }
+        return songs.filter { song in
+            [song.displayTitle, song.displayArtist, song.displayAlbum].contains { $0.localizedStandardContains(q) }
+        }
     }
 
     var body: some View {
@@ -104,11 +114,25 @@ struct PlaylistDetailView: View {
                             }
                         }
                     }
+                    if showingSearch {
+                        HStack {
+                            Image(systemName: "magnifyingglass").foregroundColor(.accentColor)
+                            TextField(L("search_songs"), text: $query).focused($searchFocused)
+                            if !query.isEmpty {
+                                Button { query = "" } label: {
+                                    Image(systemName: "xmark.circle.fill")
+                                }.buttonStyle(.borderless)
+                            }
+                        }
+                    }
                     Section {
-                        ForEach(songs) { song in
+                        if visibleSongs.isEmpty && !songs.isEmpty && !query.isEmpty {
+                            Text(L("no_results")).foregroundColor(.secondary)
+                        }
+                        ForEach(visibleSongs) { song in
                             HStack(spacing: 10) {
                                 Button {
-                                    player.play(song: song, context: songs, name: playlist.name)
+                                    player.play(song: song, context: visibleSongs, name: playlist.name)
                                 } label: {
                                     HStack(spacing: 10) {
                                         ArtworkView(song.artworkData).frame(width: 42, height: 42)
@@ -146,12 +170,22 @@ struct PlaylistDetailView: View {
                             }
                         }
                         .onMove { indices, newOffset in
+                            guard query.isEmpty else { return }
                             store.moveSong(inPlaylist: playlist.id, from: indices, to: newOffset)
                         }
                     }
                 }
                 .environment(\.editMode, $editMode)
                 .toolbar {
+                    ToolbarItem(placement: .navigationBarTrailing) {
+                        Button {
+                            showingSearch.toggle()
+                            if showingSearch { searchFocused = true } else { query = ""; searchFocused = false }
+                        } label: {
+                            Image(systemName: showingSearch ? "xmark" : "magnifyingglass").foregroundColor(.accentColor)
+                        }
+                        .accessibilityLabel(Text(L("search_songs")))
+                    }
                     ToolbarItem(placement: .navigationBarTrailing) {
                         Menu {
                             Button(L("rename")) {

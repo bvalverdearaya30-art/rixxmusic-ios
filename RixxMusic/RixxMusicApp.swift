@@ -41,15 +41,11 @@ extension Color {
 }
 
 extension AccentColorOption {
-    var color: Color { Color(hex: hex) }
-
     static var current: AccentColorOption {
         let raw = UserDefaults.standard.string(forKey: "petal.accentColorID") ?? AccentColorOption.original.rawValue
         return AccentColorOption(rawValue: raw) ?? .original
     }
-}
 
-extension AccentColorOption {
     var color: Color {
         Color(
             red: Double((hexValue >> 16) & 0xFF) / 255,

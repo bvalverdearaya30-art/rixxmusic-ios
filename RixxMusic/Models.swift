@@ -222,6 +222,10 @@ enum AccentColorOption: String, Codable, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
+    // Legacy raw values used by 1.0.8 settings.
+    static let appleBlue = AccentColorOption.appleMusic
+    static let spotifyGreen = AccentColorOption.spotify
+
     var hexValue: UInt32 {
         switch self {
         case .original: return 0xFA243C
@@ -238,7 +242,35 @@ enum AccentColorOption: String, Codable, CaseIterable, Identifiable {
         }
     }
 
-    var label: String { L("accent_\(rawValue)") }
+    var hex: UInt32 { hexValue }
+
+    var name: String {
+        switch self {
+        case .original: return "Color original de RixxMusic"
+        case .appleMusic: return "Azul Apple Music"
+        case .spotify: return "Verde Spotify"
+        case .purple: return "Morado"
+        case .orange: return "Naranja"
+        case .yellow: return "Amarillo"
+        case .turquoise: return "Turquesa"
+        case .pink: return "Rosa"
+        case .indigo: return "Índigo"
+        case .coral: return "Rojo coral"
+        case .gold: return "Dorado"
+        }
+    }
+
+    var label: String { name }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let raw = try container.decode(String.self)
+        switch raw {
+        case "appleBlue": self = .appleMusic
+        case "spotifyGreen": self = .spotify
+        default: self = AccentColorOption(rawValue: raw) ?? .original
+        }
+    }
 }
 
 enum LanguageMode: String, Codable, CaseIterable, Identifiable {
@@ -342,43 +374,6 @@ enum RepeatMode: Int, Codable, CaseIterable, Identifiable {
     var id: Int { rawValue }
 }
 
-enum AccentColorOption: String, Codable, CaseIterable, Identifiable {
-    case original, appleBlue, spotifyGreen, purple, orange, yellow, turquoise, pink, indigo, coral, gold
-    var id: String { rawValue }
-
-    var name: String {
-        switch self {
-        case .original: return "Color original de RixxMusic"
-        case .appleBlue: return "Azul Apple Music"
-        case .spotifyGreen: return "Verde Spotify"
-        case .purple: return "Morado"
-        case .orange: return "Naranja"
-        case .yellow: return "Amarillo"
-        case .turquoise: return "Turquesa"
-        case .pink: return "Rosa"
-        case .indigo: return "Índigo"
-        case .coral: return "Rojo coral"
-        case .gold: return "Dorado"
-        }
-    }
-
-    var hex: UInt32 {
-        switch self {
-        case .original: return 0xFA243C
-        case .appleBlue: return 0x0091FF
-        case .spotifyGreen: return 0x1ED760
-        case .purple: return 0xBF5AF2
-        case .orange: return 0xFF9F0A
-        case .yellow: return 0xFFD60A
-        case .turquoise: return 0x64D2FF
-        case .pink: return 0xFF375F
-        case .indigo: return 0x5E5CE6
-        case .coral: return 0xFF6961
-        case .gold: return 0xD4AF37
-        }
-    }
-}
-
 struct AppSettings: Codable {
     var crossfadeEnabled = false
     var crossfadeSeconds: Double = 4
@@ -387,7 +382,6 @@ struct AppSettings: Codable {
     var fadeOutEnabled = false
     var fadeOutSeconds: Double = 2
     var theme: ThemeMode = .dark
-    var accentColor: AccentColorOption = .original
     var language: LanguageMode = .system
     var sortMode: SortMode = .dateAdded
     var sortDirection: SortDirection = .descending
@@ -420,7 +414,13 @@ struct AppSettings: Codable {
         fadeOutEnabled = try values.decodeIfPresent(Bool.self, forKey: .fadeOutEnabled) ?? false
         fadeOutSeconds = try values.decodeIfPresent(Double.self, forKey: .fadeOutSeconds) ?? 2
         theme = try values.decodeIfPresent(ThemeMode.self, forKey: .theme) ?? .dark
-        accentColor = try values.decodeIfPresent(AccentColorOption.self, forKey: .accentColor) ?? .original
+        if let storedID = try values.decodeIfPresent(String.self, forKey: .accentColorID) {
+            accentColorID = storedID
+        } else if let legacyColor = try values.decodeIfPresent(AccentColorOption.self, forKey: .accentColor) {
+            accentColor = legacyColor
+        } else {
+            accentColorID = AccentColorOption.original.rawValue
+        }
         language = try values.decodeIfPresent(LanguageMode.self, forKey: .language) ?? .system
         sortMode = try values.decodeIfPresent(SortMode.self, forKey: .sortMode) ?? .dateAdded
         sortDirection = try values.decodeIfPresent(SortDirection.self, forKey: .sortDirection) ?? .descending
@@ -429,7 +429,6 @@ struct AppSettings: Codable {
         shuffle = try values.decodeIfPresent(Bool.self, forKey: .shuffle) ?? false
         repeatMode = try values.decodeIfPresent(RepeatMode.self, forKey: .repeatMode) ?? .off
         volume = try values.decodeIfPresent(Float.self, forKey: .volume) ?? 1
-        accentColorID = try values.decodeIfPresent(String.self, forKey: .accentColorID) ?? AccentColorOption.original.rawValue
     }
 }
 

@@ -170,8 +170,15 @@ struct SongRow: View {
     var onPlay: ((Song) -> Void)? = nil
     @State private var editing = false
     @State private var playlistRequest: PlaylistAddRequest?
+    @State private var albumDestination: AlbumGroup?
 
     private var currentSong: Song { store.song(withID: song.id) ?? song }
+    private var albumNavigationActive: Binding<Bool> {
+        Binding(
+            get: { albumDestination != nil },
+            set: { if !$0 { albumDestination = nil } }
+        )
+    }
 
     var body: some View {
         HStack(spacing: 12) {
@@ -200,11 +207,31 @@ struct SongRow: View {
                 Button(role: .destructive) { store.delete(song: currentSong) } label: {
                     Label(L("remove_from_library"), systemImage: "trash")
                 }
+                if let album = store.albumGroup(containing: currentSong.id) {
+                    Button { albumDestination = album } label: {
+                        Label(L("go_to_album"), systemImage: "square.stack")
+                    }
+                }
             } label: {
                 Image(systemName: "ellipsis")
                 .foregroundColor(.accentColor)
                     .padding(.leading, 4)
             }
+        }
+        .background {
+            NavigationLink(
+                destination: Group {
+                    if let albumDestination {
+                        AlbumDetailView(album: albumDestination)
+                    } else {
+                        EmptyView()
+                    }
+                },
+                isActive: albumNavigationActive
+            ) {
+                EmptyView()
+            }
+            .hidden()
         }
         .sheet(isPresented: $editing) { MetadataEditorView(song: currentSong) }
         .sheet(item: $playlistRequest) { request in PlaylistPickerView(songIDs: request.songIDs) }

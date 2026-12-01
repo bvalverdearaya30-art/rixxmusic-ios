@@ -71,11 +71,18 @@ struct PlaylistDetailView: View {
     @State private var coverData: Data?
     @State private var playlistRequest: PlaylistAddRequest?
     @State private var editingSong: Song?
+    @State private var albumDestination: AlbumGroup?
     @State private var query = ""
     @State private var showingSearch = false
     @FocusState private var searchFocused: Bool
 
     private var playlist: Playlist? { store.library.playlists.first { $0.id == playlistID } }
+    private var albumNavigationActive: Binding<Bool> {
+        Binding(
+            get: { albumDestination != nil },
+            set: { if !$0 { albumDestination = nil } }
+        )
+    }
     private var songs: [Song] {
         guard let playlist else { return [] }
         return store.songs(in: playlist)
@@ -164,6 +171,11 @@ struct PlaylistDetailView: View {
                                     } label: {
                                         Label(L("remove_from_playlist"), systemImage: "trash")
                                     }
+                                    if let album = store.albumGroup(containing: song.id) {
+                                        Button { albumDestination = album } label: {
+                                            Label(L("go_to_album"), systemImage: "square.stack")
+                                        }
+                                    }
                                 } label: {
                                     Image(systemName: "ellipsis").font(.headline).foregroundColor(.secondary).frame(width: 30, height: 30)
                                 }
@@ -174,6 +186,21 @@ struct PlaylistDetailView: View {
                             store.moveSong(inPlaylist: playlist.id, from: indices, to: newOffset)
                         }
                     }
+                }
+                .background {
+                    NavigationLink(
+                        destination: Group {
+                            if let albumDestination {
+                                AlbumDetailView(album: albumDestination)
+                            } else {
+                                EmptyView()
+                            }
+                        },
+                        isActive: albumNavigationActive
+                    ) {
+                        EmptyView()
+                    }
+                    .hidden()
                 }
                 .environment(\.editMode, $editMode)
                 .toolbar {

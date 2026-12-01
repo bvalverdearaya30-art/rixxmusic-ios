@@ -38,6 +38,7 @@
 "queue" = "Queue";
 "library" = "Library";
 "edit_metadata" = "Edit metadata";
+"go_to_album" = "Go to album";
 "title" = "Title";
 "artist" = "Artist";
 "album" = "Album";

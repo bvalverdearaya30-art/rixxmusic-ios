@@ -340,6 +340,21 @@ final class RixxMusicTests: XCTestCase {
         XCTAssertEqual(albums.first { $0.title == "Studio" }?.songs.map(\.id), ["e"])
     }
 
+    func testAlbumLookupUsesCurrentAlbumMetadataAndHidesUnassignedAlbums() throws {
+        var song = makeSong(id: "album-lookup")
+        song.album = "First album"
+        var groups = AlbumOrganizer.groups(from: [song])
+        XCTAssertEqual(AlbumOrganizer.group(containing: song, in: groups)?.title, "First album")
+
+        song.album = "Updated album"
+        groups = AlbumOrganizer.groups(from: [song])
+        XCTAssertEqual(AlbumOrganizer.group(containing: song, in: groups)?.title, "Updated album")
+
+        song.album = " \n "
+        groups = AlbumOrganizer.groups(from: [song])
+        XCTAssertNil(AlbumOrganizer.group(containing: song, in: groups))
+    }
+
     func testAlbumShufflePreservesEverySongAndSelectedStartingTrack() {
         let songs = (0..<200).map { index in
             makeSong(id: "song-\(index)", title: "Canción \(index)", dateAdded: Double(index))

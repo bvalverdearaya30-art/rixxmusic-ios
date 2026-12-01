@@ -377,7 +377,7 @@ struct AlbumLibraryView: View {
     }
 }
 
-private struct AlbumDetailView: View {
+struct AlbumDetailView: View {
     @EnvironmentObject private var player: AudioEngine
     let album: AlbumGroup
 

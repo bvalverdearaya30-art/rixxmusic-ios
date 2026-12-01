@@ -9,6 +9,7 @@ struct FullPlayerView: View {
     @State private var showEqualizer = false
     @State private var playlistRequest: PlaylistAddRequest?
     @State private var editingSong: Song?
+    @State private var albumDestination: AlbumGroup?
 
     private var song: Song? { player.currentSong }
 
@@ -53,6 +54,11 @@ struct FullPlayerView: View {
                                     Button { editingSong = song } label: { Label(L("edit_metadata"), systemImage: "square.and.pencil") }
                                     Button { playlistRequest = PlaylistAddRequest(songIDs: [song.id]) } label: { Label(L("add_to_playlist"), systemImage: "music.note.list") }
                                     Button { player.playNext(song: song) } label: { Label(L("play_next"), systemImage: "text.insert") }
+                                    if let album = store.albumGroup(containing: song.id) {
+                                        Button { albumDestination = album } label: {
+                                            Label(L("go_to_album"), systemImage: "square.stack")
+                                        }
+                                    }
                                 } label: {
                                     Image(systemName: "ellipsis").font(.system(size: 18, weight: .bold))
                                         .frame(width: 36, height: 36).background(.white.opacity(0.17), in: Circle())
@@ -109,6 +115,17 @@ struct FullPlayerView: View {
         .sheet(isPresented: $showEqualizer) { NavigationView { EqualizerView().toolbar { ToolbarItem(placement: .confirmationAction) { Button(L("done")) { showEqualizer = false } } } }.navigationViewStyle(.stack) }
         .sheet(item: $playlistRequest) { request in PlaylistPickerView(songIDs: request.songIDs) }
         .sheet(item: $editingSong) { song in MetadataEditorView(song: song) }
+        .sheet(item: $albumDestination) { album in
+            NavigationView {
+                AlbumDetailView(album: album)
+                    .toolbar {
+                        ToolbarItem(placement: .navigationBarLeading) {
+                            Button(L("done")) { albumDestination = nil }
+                        }
+                    }
+            }
+            .navigationViewStyle(.stack)
+        }
     }
 
     // Only the header and artwork accept the dismissal gesture. Playback sliders

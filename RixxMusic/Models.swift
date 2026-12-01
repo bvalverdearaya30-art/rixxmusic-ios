@@ -129,6 +129,11 @@ enum AlbumOrganizer {
         }
     }
 
+    static func group(containing song: Song, in groups: [AlbumGroup]) -> AlbumGroup? {
+        guard !song.album.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return groups.first { group in group.songs.contains { $0.id == song.id } }
+    }
+
     static func playbackOrder(startingAt song: Song, in albumSongs: [Song], shuffled: Bool) -> [Song] {
         guard albumSongs.contains(where: { $0.id == song.id }) else { return albumSongs }
         guard shuffled else { return albumSongs }

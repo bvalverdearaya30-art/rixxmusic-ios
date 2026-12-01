@@ -731,6 +731,11 @@ final class LibraryStore: ObservableObject {
         return groups
     }
 
+    func albumGroup(containing songID: String) -> AlbumGroup? {
+        guard let song = song(withID: songID) else { return nil }
+        return AlbumOrganizer.group(containing: song, in: albumGroups())
+    }
+
     // MARK: - ajustes y respaldo
 
     func updateSettings(_ body: (inout AppSettings) -> Void) {

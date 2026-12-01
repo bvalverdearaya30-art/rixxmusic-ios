@@ -38,6 +38,7 @@
 "queue" = "Cola";
 "library" = "Biblioteca";
 "edit_metadata" = "Editar metadatos";
+"go_to_album" = "Ir al álbum";
 "title" = "Nombre";
 "artist" = "Artista";
 "album" = "Álbum";

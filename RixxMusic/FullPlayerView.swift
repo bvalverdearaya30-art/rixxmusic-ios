@@ -45,7 +45,7 @@ struct FullPlayerView: View {
                                 Button { store.toggleFavorite(song.id) } label: {
                                     Image(systemName: store.isFavorite(song.id) ? "star.fill" : "star")
                                         .font(.system(size: 18, weight: .semibold))
-                                        .foregroundColor(store.isFavorite(song.id) ? .accentColor : .white)
+                                        .foregroundColor(.white.opacity(store.isFavorite(song.id) ? 1 : 0.72))
                                         .frame(width: 36, height: 36).background(.white.opacity(0.17), in: Circle())
                                 }.accessibilityLabel(Text(L("favorites")))
                                 Menu {
@@ -71,11 +71,11 @@ struct FullPlayerView: View {
                             HStack {
                                 Button { cycleRepeat() } label: {
                                     Image(systemName: player.repeatMode == .one ? "repeat.1" : "repeat")
-                                        .foregroundColor(player.repeatMode == .off ? .white.opacity(0.75) : .accentColor)
+                                        .foregroundColor(.white.opacity(player.repeatMode == .off ? 0.55 : 1))
                                         .frame(width: 44, height: 44)
                                 }.frame(maxWidth: .infinity).accessibilityLabel(Text("Repetir"))
                                 Button { toggleShuffle() } label: {
-                                    Image(systemName: "shuffle").foregroundColor(player.shuffle ? .accentColor : .white.opacity(0.75))
+                                    Image(systemName: "shuffle").foregroundColor(.white.opacity(player.shuffle ? 1 : 0.55))
                                         .frame(width: 44, height: 44)
                                 }.frame(maxWidth: .infinity).accessibilityLabel(Text("Aleatorio"))
                                 Button { showQueue = true } label: {
@@ -217,7 +217,7 @@ private struct PlaybackProgressView: View {
     private var elapsed: Double { min(maximum, max(0, dragging ?? clock.progress)) }
     var body: some View {
         VStack(spacing: 2) {
-            PlayerTrackSlider(value: Binding(get: { elapsed }, set: { dragging = $0 }), maximum: maximum, thumb: false, onEditingChanged: { editing in
+            PlayerTrackSlider(value: Binding(get: { elapsed }, set: { dragging = $0 }), maximum: maximum, onEditingChanged: { editing in
                 if !editing, let value = dragging { player.seek(to: value); dragging = nil }
             })
             HStack { Text(formattedTime(elapsed)); Spacer(); Text("-" + formattedTime(maximum - elapsed)) }
@@ -243,26 +243,26 @@ private struct PlaybackVolumeView: View {
 // The public iOS control adjusts the active route's system media volume and
 // follows hardware buttons. No private slider lookup or synthetic events.
 private struct SystemVolumeSlider: UIViewRepresentable {
-    @EnvironmentObject var store: LibraryStore
-
     func makeUIView(context: Context) -> MPVolumeView {
         let view = MPVolumeView(frame: .zero)
         view.showsVolumeSlider = true
         view.showsRouteButton = false
-        view.tintColor = UIColor(store.settings.accentColor.color)
-        // Keep the native system-volume control, but render only its track.
-        let transparentThumb = UIGraphicsImageRenderer(size: CGSize(width: 1, height: 1)).image { _ in }
-        view.setVolumeThumbImage(transparentThumb, for: .normal)
-        view.setVolumeThumbImage(transparentThumb, for: .highlighted)
-        view.setVolumeThumbImage(transparentThumb, for: .selected)
-        view.setVolumeThumbImage(transparentThumb, for: .disabled)
+        view.tintColor = .white
+        let whiteThumb = UIGraphicsImageRenderer(size: CGSize(width: 16, height: 16)).image { context in
+            context.cgContext.setFillColor(UIColor.white.cgColor)
+            context.cgContext.fillEllipse(in: CGRect(x: 1, y: 1, width: 14, height: 14))
+        }
+        view.setVolumeThumbImage(whiteThumb, for: .normal)
+        view.setVolumeThumbImage(whiteThumb, for: .highlighted)
+        view.setVolumeThumbImage(whiteThumb, for: .selected)
+        view.setVolumeThumbImage(whiteThumb, for: .disabled)
         view.setContentHuggingPriority(.defaultLow, for: .horizontal)
         view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         return view
     }
 
     func updateUIView(_ uiView: MPVolumeView, context: Context) {
-        uiView.tintColor = UIColor(store.settings.accentColor.color)
+        uiView.tintColor = .white
     }
 }
 
@@ -313,7 +313,7 @@ struct QueueView: View {
                 Text(song.displayArtist).font(.caption).foregroundColor(.secondary)
             }
             Spacer()
-            if current { Image(systemName: "waveform").foregroundColor(.accentColor) }
+            if current { Image(systemName: "waveform").foregroundColor(.white) }
         }
     }
 }
@@ -371,7 +371,7 @@ private struct QueueSongSearchView: View {
                                     Text(song.displayArtist).font(.caption).foregroundColor(.secondary)
                                 }
                                 Spacer()
-                                Image(systemName: "text.insert").foregroundColor(.accentColor)
+                                Image(systemName: "text.insert").foregroundColor(.white)
                             }
                             .contentShape(Rectangle())
                         }
@@ -398,7 +398,6 @@ private struct QueueSongSearchView: View {
 private struct PlayerTrackSlider: View {
     @Binding var value: Double
     let maximum: Double
-    let thumb: Bool
     var onEditingChanged: (Bool) -> Void = { _ in }
     @State private var editing = false
 
@@ -408,11 +407,9 @@ private struct PlayerTrackSlider: View {
             let fraction = min(1, max(0, value / max(maximum, 0.001)))
             ZStack(alignment: .leading) {
                 Capsule().fill(Color.white.opacity(0.23)).frame(height: 6)
-                Capsule().fill(Color.accentColor).frame(width: width * CGFloat(fraction), height: 6)
-                if thumb {
-                    Circle().fill(Color.white.opacity(0.92)).frame(width: 12, height: 12)
-                        .offset(x: min(width - 12, max(0, width * CGFloat(fraction) - 6)))
-                }
+                Capsule().fill(Color.white).frame(width: width * CGFloat(fraction), height: 6)
+                Circle().fill(Color.white).frame(width: 12, height: 12)
+                    .offset(x: min(width - 12, max(0, width * CGFloat(fraction) - 6)))
             }
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())
@@ -423,7 +420,7 @@ private struct PlayerTrackSlider: View {
         }
         .frame(height: 28)
         .accessibilityElement()
-        .accessibilityLabel(Text(thumb ? "Volumen" : "Progreso de reproducción"))
+        .accessibilityLabel(Text("Progreso de reproducción"))
         .accessibilityValue(Text("\(Int(value / max(maximum, 0.001) * 100))%"))
         .accessibilityAdjustableAction { direction in
             onEditingChanged(true)

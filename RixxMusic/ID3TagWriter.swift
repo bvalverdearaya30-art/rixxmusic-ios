@@ -2,7 +2,7 @@ import Foundation
 
 /// Escribe etiquetas ID3v2.4 al principio de un MP3 sin tocar los fotogramas de audio.
 enum ID3TagWriter {
-    static func write(url: URL, song: Song) throws {
+    static func write(url: URL, song: Song) throws -> MP3Tags.Tags {
         let original: Data
         do {
             original = try Data(contentsOf: url, options: .mappedIfSafe)
@@ -59,6 +59,23 @@ enum ID3TagWriter {
         } catch {
             throw ID3TagWriterError.writeFailed(url, error)
         }
+
+        let savedTags = MP3Tags.read(url)
+        let expectedFrames: [(String, String?)] = [
+            ("TIT2", song.title.isEmpty ? nil : song.title),
+            ("TPE1", song.artist.isEmpty ? nil : song.artist),
+            ("TALB", song.album.isEmpty ? nil : song.album),
+            ("TCON", song.genre.isEmpty ? nil : song.genre),
+            ("TDRC", song.year.isEmpty ? nil : song.year),
+            ("TRCK", song.track > 0 ? String(song.track) : nil)
+        ]
+        for (frame, expected) in expectedFrames where savedTags.text[frame] != expected {
+            throw ID3TagWriterError.verificationFailed(url, frame)
+        }
+        guard savedTags.artwork == song.artworkData else {
+            throw ID3TagWriterError.verificationFailed(url, "APIC")
+        }
+        return savedTags
     }
 
     private static func stripExistingID3(_ data: Data) -> Data {
@@ -119,6 +136,7 @@ enum ID3TagWriterError: LocalizedError {
     case readFailed(URL, Error)
     case writeFailed(URL, Error)
     case invalidAudio(URL)
+    case verificationFailed(URL, String)
 
     var errorDescription: String? {
         switch self {
@@ -128,6 +146,8 @@ enum ID3TagWriterError: LocalizedError {
             return "\(L("metadata_write_error")) \(url.lastPathComponent): \(error.localizedDescription)"
         case .invalidAudio(let url):
             return "\(L("metadata_invalid_mp3")) \(url.lastPathComponent)"
+        case .verificationFailed(let url, let frame):
+            return "\(L("metadata_verification_failed")) \(url.lastPathComponent) (\(frame))"
         }
     }
 }

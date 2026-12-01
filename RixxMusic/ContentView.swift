@@ -232,6 +232,9 @@ struct LibraryHomeView: View {
                 case .success(let urls):
                     store.importURLs(urls) { summary in
                         importMessage = "\(L("imported")): \(summary.imported) · \(L("duplicates")): \(summary.duplicates)"
+                        if !summary.failures.isEmpty {
+                            importMessage += "\n\n\(summary.failures.joined(separator: "\n"))"
+                        }
                     }
                 case .failure(let error):
                     importMessage = error.localizedDescription

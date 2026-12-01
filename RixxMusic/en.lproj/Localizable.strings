@@ -103,13 +103,25 @@
 "off" = "Off";
 "all" = "All";
 "one" = "One";
-"edited_note" = "Metadata saved in the app library and MP3 file. Audio quality is unchanged.";
-"metadata_save_failed" = "Metadata could not be saved. The MP3 file was not changed.";
+"edited_note" = "Metadata saved to the original MP3 and the app library. Audio quality is unchanged.";
+"metadata_save_failed" = "Metadata could not be saved and verified.";
 "metadata_read_error" = "Could not read MP3:";
 "metadata_write_error" = "Could not update MP3:";
 "metadata_invalid_mp3" = "The MP3 file contains no audio data:";
 "metadata_song_not_found" = "Song is no longer in the library:";
 "metadata_album_partial_failure" = "Some album covers could not be written to their MP3 files:";
+"metadata_verification_failed" = "Could not verify the ID3 tags written to";
+"metadata_original_needed" = "Select the original MP3 file to edit it:";
+"metadata_original_permission_denied" = "Could not access the original file. Select it again:";
+"metadata_original_unavailable" = "Access to the original file is no longer valid. Select it again:";
+"metadata_original_mismatch" = "The selected file does not match the imported MP3. Select the correct original file.";
+"metadata_original_source_info" = "When saving, select the original MP3 to authorize permanent writing of its ID3 tags.";
+"metadata_bookmark_creation_failed" = "Could not save access to the original file:";
+"metadata_bookmark_persistence_failed" = "Could not persist access to the original MP3:";
+"metadata_source_write_failed" = "Could not coordinate writing to the original MP3:";
+"metadata_source_write_no_result" = "The system did not confirm writing to the original file.";
+"metadata_source_hash_failed" = "Could not verify the original file before or after writing.";
+"metadata_source_updated_copy_failed" = "The original was updated, but the RixxMusic copy could not be updated:";
 "storage" = "Storage";
 "version" = "Version";
 

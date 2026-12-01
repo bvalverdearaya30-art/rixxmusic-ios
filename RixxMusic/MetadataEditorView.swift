@@ -7,6 +7,7 @@ struct MetadataEditorView: View {
     @EnvironmentObject var player: AudioEngine
     @Environment(\.presentationMode) private var presentation
     let song: Song
+    @State private var sourceSong: Song
 
     @State private var title: String
     @State private var artist: String
@@ -20,11 +21,15 @@ struct MetadataEditorView: View {
     @State private var pickerTarget = 0
     @State private var showingPhotos = false
     @State private var showingFiles = false
+    @State private var showingOriginalImporter = false
     @State private var message = ""
     @State private var dismissAfterMessage = false
+    @State private var detectedMetadata: [String: String]
+    @State private var pendingUpdate: Song?
 
     init(song: Song) {
         self.song = song
+        _sourceSong = State(initialValue: song)
         _title = State(initialValue: song.title)
         _artist = State(initialValue: song.artist)
         _album = State(initialValue: song.album)
@@ -33,6 +38,8 @@ struct MetadataEditorView: View {
         _track = State(initialValue: song.track > 0 ? String(song.track) : "")
         _cover = State(initialValue: song.artworkData)
         _albumCover = State(initialValue: song.artworkData)
+        _detectedMetadata = State(initialValue: song.extraMetadata ?? [:])
+        _pendingUpdate = State(initialValue: nil)
     }
 
     var body: some View {
@@ -67,14 +74,23 @@ struct MetadataEditorView: View {
                     MetadataFieldEditor(label: "Número de pista", placeholder: L("track"), text: $track, keyboard: .numberPad)
                 }
 
-                if let extra = song.extraMetadata, !extra.isEmpty {
+                if song.fileName.lowercased().hasSuffix(".mp3"),
+                   !store.hasOriginalMP3Access(for: song.id) {
+                    Section {
+                        Text(L("metadata_original_source_info"))
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                }
+
+                if !detectedMetadata.isEmpty {
                     Section("Metadatos ID3 detectados") {
-                        ForEach(extra.keys.sorted(), id: \.self) { key in
+                        ForEach(detectedMetadata.keys.sorted(), id: \.self) { key in
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(prettyID3Name(for: key))
                                     .font(.caption.weight(.semibold))
                                     .foregroundColor(.secondary)
-                                Text(extra[key] ?? "")
+                                Text(detectedMetadata[key] ?? "")
                                     .font(.body)
                             }
                             .padding(.vertical, 2)
@@ -104,6 +120,28 @@ struct MetadataEditorView: View {
                     if pickerTarget == 1 { albumCover = data } else { cover = data }
                 }
             }
+            .fileImporter(isPresented: $showingOriginalImporter, allowedContentTypes: sourceFileTypes,
+                          allowsMultipleSelection: false) { result in
+                switch result {
+                case .success(let urls):
+                    guard let url = urls.first else { return }
+                    let scoped = url.startAccessingSecurityScopedResource()
+                    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                    do {
+                        try store.attachOriginalMP3(at: url, to: sourceSong)
+                        if let pendingUpdate {
+                            self.pendingUpdate = nil
+                            save(pendingUpdate)
+                        }
+                    } catch {
+                        dismissAfterMessage = false
+                        message = "\(L("metadata_save_failed"))\n\(error.localizedDescription)"
+                    }
+                case .failure(let error):
+                    dismissAfterMessage = false
+                    message = error.localizedDescription
+                }
+            }
             .alert(L("save"), isPresented: Binding(get: { !message.isEmpty }, set: { if !$0 { message = "" } })) {
                 Button(L("done")) {
                     if dismissAfterMessage { presentation.wrappedValue.dismiss() }
@@ -113,7 +151,7 @@ struct MetadataEditorView: View {
     }
 
     private func save() {
-        var updated = song
+        var updated = sourceSong
         updated.title = title.trimmingCharacters(in: .whitespaces)
         updated.artist = artist.trimmingCharacters(in: .whitespaces)
         updated.album = album.trimmingCharacters(in: .whitespaces)
@@ -121,13 +159,32 @@ struct MetadataEditorView: View {
         updated.year = year.trimmingCharacters(in: .whitespaces)
         updated.track = Int(track) ?? 0
         updated.artworkData = cover
+
+        if updated.fileName.lowercased().hasSuffix(".mp3"),
+           !store.hasOriginalMP3Access(for: updated.id) {
+            pendingUpdate = updated
+            showingOriginalImporter = true
+            return
+        }
+
+        save(updated)
+    }
+
+    private func save(_ updated: Song) {
         do {
-            try store.update(song: updated)
+            if let tags = try store.update(song: updated) {
+                detectedMetadata = tags.text
+            }
+        } catch let error as LibraryStoreError where error.requiresSourceSelection {
+            pendingUpdate = updated
+            showingOriginalImporter = true
+            return
         } catch {
             dismissAfterMessage = false
             message = "\(L("metadata_save_failed"))\n\(error.localizedDescription)"
             return
         }
+        sourceSong = store.song(withID: updated.id) ?? updated
 
         var albumFailures: [String] = []
         if applyToAlbum {
@@ -141,11 +198,15 @@ struct MetadataEditorView: View {
                 }
             }
         }
-        if player.currentSong?.id == song.id { player.currentSong = updated }
+        if player.currentSong?.id == song.id { player.currentSong = sourceSong }
         dismissAfterMessage = albumFailures.isEmpty
         message = albumFailures.isEmpty
             ? L("edited_note")
             : "\(L("edited_note"))\n\(L("metadata_album_partial_failure"))\n\(albumFailures.joined(separator: "\n"))"
+    }
+
+    private var sourceFileTypes: [UTType] {
+        [UTType(filenameExtension: "mp3") ?? .audio]
     }
 
     private func prettyID3Name(for key: String) -> String {

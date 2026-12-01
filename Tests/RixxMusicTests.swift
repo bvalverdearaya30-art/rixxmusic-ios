@@ -102,8 +102,11 @@ final class RixxMusicTests: XCTestCase {
     func testID3v23TagsCanBeReadAndRewrittenWithoutChangingAudio() throws {
         var frames = Data()
         func appendFrame(_ id: String, value: String, to data: inout Data) {
-            var payload = Data([0])
-            payload.append(contentsOf: value.utf8)
+            var payload = Data([1, 0xff, 0xfe])
+            for codeUnit in value.utf16 {
+                payload.append(UInt8(codeUnit & 0x00ff))
+                payload.append(UInt8((codeUnit >> 8) & 0x00ff))
+            }
             data.append(contentsOf: id.utf8)
             data.append(contentsOf: [
                 UInt8((payload.count >> 24) & 0xff),

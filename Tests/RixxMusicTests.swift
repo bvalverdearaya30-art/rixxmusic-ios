@@ -1,5 +1,6 @@
 import XCTest
 import Foundation
+import CryptoKit
 @testable import RixxMusic
 
 final class RixxMusicTests: XCTestCase {
@@ -164,6 +165,35 @@ final class RixxMusicTests: XCTestCase {
 
         let rewritten = try Data(contentsOf: url)
         XCTAssertEqual(rewritten.suffix(audio.count), audio)
+    }
+
+    func testOriginalMP3CanBeRelinkedOnlyWhenHashMatches() throws {
+        let store = LibraryStore.shared
+        let directory = try tempDirectory()
+        let sourceURL = directory.appendingPathComponent("source.mp3")
+        let sourceData = Data([0xff, 0xfb, 0x90, 0x64, 0x11, 0x22, 0x33, 0x44])
+        try sourceData.write(to: sourceURL)
+
+        var hashInput = sourceData
+        hashInput.append(contentsOf: String(sourceData.count).utf8)
+        let sourceHash = SHA256.hash(data: hashInput).map { String(format: "%02x", $0) }.joined()
+        let songID = UUID().uuidString
+        let songFileName = "\(songID).mp3"
+        var song = makeSong(fileName: songFileName, id: songID)
+        song.fileHash = sourceHash
+
+        let initialCount = store.library.songs.count
+        store.library.songs.append(song)
+        defer { store.delete(song: song) }
+
+        let mismatchedURL = directory.appendingPathComponent("different.mp3")
+        try Data([0x00, 0x01, 0x02]).write(to: mismatchedURL)
+        XCTAssertThrowsError(try store.attachOriginalMP3(at: mismatchedURL, to: song))
+        XCTAssertFalse(store.hasOriginalMP3Access(for: song.id))
+
+        try store.attachOriginalMP3(at: sourceURL, to: song)
+        XCTAssertTrue(store.hasOriginalMP3Access(for: song.id))
+        XCTAssertEqual(store.library.songs.count, initialCount + 1)
     }
 
     func testID3WriterReportsReadFailure() throws {

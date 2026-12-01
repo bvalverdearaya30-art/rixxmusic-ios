@@ -138,7 +138,7 @@ struct RootScreen<Content: View>: View {
     }
 }
 
-private struct OpenInPlaceDocumentPicker: UIViewControllerRepresentable {
+struct OpenInPlaceDocumentPicker: UIViewControllerRepresentable {
     let contentTypes: [UTType]
     let allowsMultipleSelection: Bool
     let onPick: ([URL]) -> Void

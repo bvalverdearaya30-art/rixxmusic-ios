@@ -2,6 +2,13 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
+private enum MetadataEditorSheet: String, Identifiable {
+    case photos
+    case originalMP3
+
+    var id: String { rawValue }
+}
+
 struct MetadataEditorView: View {
     @EnvironmentObject var store: LibraryStore
     @EnvironmentObject var player: AudioEngine
@@ -19,8 +26,9 @@ struct MetadataEditorView: View {
     @State private var albumCover: Data?
     @State private var applyToAlbum = false
     @State private var pickerTarget = 0
-    @State private var showingPhotos = false
     @State private var showingFiles = false
+    @State private var activeSheet: MetadataEditorSheet?
+    @State private var showOriginalRelinkButton = false
     @State private var message = ""
     @State private var dismissAfterMessage = false
     @State private var detectedMetadata: [String: String]
@@ -44,13 +52,13 @@ struct MetadataEditorView: View {
             Form {
                 Section(L("artwork")) {
                     HStack(spacing: 16) {
-                        Button { pickerTarget = 0; showingPhotos = true } label: {
+                        Button { pickerTarget = 0; activeSheet = .photos } label: {
                             VStack {
                                 ArtworkView(cover, cornerRadius: 10).frame(width: 84, height: 84)
                                 Text(L("choose_photo")).font(.caption2)
                             }
                         }
-                        Button { pickerTarget = 1; showingPhotos = true } label: {
+                        Button { pickerTarget = 1; activeSheet = .photos } label: {
                             VStack {
                                 ArtworkView(albumCover, cornerRadius: 10).frame(width: 84, height: 84)
                                 Text(L("album_artwork")).font(.caption2)
@@ -60,6 +68,16 @@ struct MetadataEditorView: View {
                     Button(L("choose_file")) { pickerTarget = 2; showingFiles = true }
                     Toggle("Aplicar portada a todo el álbum", isOn: $applyToAlbum)
                         .font(.caption)
+                }
+
+                if sourceSong.fileName.lowercased().hasSuffix(".mp3"),
+                   showOriginalRelinkButton || !store.hasOriginalMP3Access(for: sourceSong.id) {
+                    Section {
+                        Button(L("link_original_mp3")) { activeSheet = .originalMP3 }
+                        Text(L("link_original_mp3_note"))
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
                 }
 
                 Section("Editar metadatos") {
@@ -97,8 +115,30 @@ struct MetadataEditorView: View {
                 ToolbarItem(placement: .cancellationAction) { Button(L("cancel")) { presentation.wrappedValue.dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button(L("save"), action: save) }
             }
-            .sheet(isPresented: $showingPhotos) {
-                PhotoPicker(imageData: pickerTarget == 1 ? $albumCover : $cover)
+            .sheet(item: $activeSheet) { sheet in
+                switch sheet {
+                case .photos:
+                    PhotoPicker(imageData: pickerTarget == 1 ? $albumCover : $cover)
+                case .originalMP3:
+                    OpenInPlaceDocumentPicker(
+                        contentTypes: [UTType(filenameExtension: "mp3") ?? .audio],
+                        allowsMultipleSelection: false,
+                        onPick: { urls in
+                            activeSheet = nil
+                            guard let url = urls.first else { return }
+                            do {
+                                try store.attachOriginalMP3(at: url, to: sourceSong)
+                                showOriginalRelinkButton = false
+                                dismissAfterMessage = false
+                                message = L("metadata_original_linked")
+                            } catch {
+                                dismissAfterMessage = false
+                                message = error.localizedDescription
+                            }
+                        },
+                        onCancel: { activeSheet = nil }
+                    )
+                }
             }
             .fileImporter(isPresented: $showingFiles, allowedContentTypes: [.image], allowsMultipleSelection: false) { result in
                 if case .success(let urls) = result, let url = urls.first {
@@ -160,6 +200,8 @@ struct MetadataEditorView: View {
         if player.currentSong?.id == song.id { player.currentSong = sourceSong }
         dismissAfterMessage = true
         if let sourceWriteError = result.sourceWriteError {
+            showOriginalRelinkButton = true
+            dismissAfterMessage = false
             message = "\(L("metadata_saved_local_only"))\n\(sourceWriteError.localizedDescription)"
         } else {
             message = result.updatedExternalOriginal ? L("edited_note") : L("metadata_saved_managed_file")

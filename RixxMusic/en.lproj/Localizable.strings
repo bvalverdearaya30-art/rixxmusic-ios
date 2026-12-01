@@ -124,6 +124,10 @@
 "metadata_import_access_failed" = "iOS did not grant access to the selected file.";
 "metadata_source_write_no_result" = "The system did not confirm writing to the original file.";
 "metadata_source_hash_failed" = "Could not verify the original file before or after writing.";
+"link_original_mp3" = "Link original MP3";
+"link_original_mp3_note" = "Select the same MP3 once to authorize future updates. Saving metadata will not open Files again.";
+"metadata_original_linked" = "Original MP3 linked. The next save will update its tags.";
+"metadata_relink_read_failed" = "Could not read the selected MP3:";
 "storage" = "Storage";
 "version" = "Version";
 

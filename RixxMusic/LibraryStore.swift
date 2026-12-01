@@ -26,6 +26,8 @@ enum LibraryStoreError: LocalizedError {
     case sourcePermissionDenied(String)
     case sourceBookmarkInvalid(String)
     case sourceFileMismatch
+    case sourceFileUnreadable(String)
+    case sourceBookmarkCreationFailed(String)
     case sourceBookmarkPersistenceFailed(String)
     case sourceWriteCoordinationFailed(String)
 
@@ -41,6 +43,10 @@ enum LibraryStoreError: LocalizedError {
             return "\(L("metadata_original_unavailable")) \(name)"
         case .sourceFileMismatch:
             return L("metadata_original_mismatch")
+        case .sourceFileUnreadable(let name):
+            return "\(L("metadata_relink_read_failed")) \(name)"
+        case .sourceBookmarkCreationFailed(let reason):
+            return "\(L("metadata_bookmark_creation_failed")) \(reason)"
         case .sourceBookmarkPersistenceFailed(let reason):
             return "\(L("metadata_bookmark_persistence_failed")) \(reason)"
         case .sourceWriteCoordinationFailed(let reason):
@@ -355,6 +361,52 @@ final class LibraryStore: ObservableObject {
     func song(withID id: String) -> Song? {
         if songIndex == nil { songIndex = Dictionary(library.songs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }) }
         return songIndex?[id]
+    }
+
+    func hasOriginalMP3Access(for songID: String) -> Bool {
+        externalSourceSongIDs.contains(songID) && sourceBookmarks[songID] != nil
+    }
+
+    func attachOriginalMP3(at url: URL, to song: Song) throws {
+        guard song.fileName.lowercased().hasSuffix(".mp3"),
+              url.pathExtension.lowercased() == "mp3" else {
+            throw LibraryStoreError.sourceFileMismatch
+        }
+        guard library.songs.contains(where: { $0.id == song.id }) else {
+            throw LibraryStoreError.songNotFound(song.id)
+        }
+
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        guard let selectedHash = fileHash(url) else {
+            throw LibraryStoreError.sourceFileUnreadable(url.lastPathComponent)
+        }
+        guard selectedHash == song.fileHash else {
+            throw LibraryStoreError.sourceFileMismatch
+        }
+
+        let bookmark: Data
+        do {
+            bookmark = try url.bookmarkData(
+                options: [],
+                includingResourceValuesForKeys: nil,
+                relativeTo: nil
+            )
+        } catch {
+            throw LibraryStoreError.sourceBookmarkCreationFailed(error.localizedDescription)
+        }
+
+        let previousBookmark = sourceBookmarks[song.id]
+        let wasExternal = externalSourceSongIDs.contains(song.id)
+        sourceBookmarks[song.id] = bookmark
+        externalSourceSongIDs.insert(song.id)
+        do {
+            try persistSourceAccess()
+        } catch {
+            sourceBookmarks[song.id] = previousBookmark
+            if !wasExternal { externalSourceSongIDs.remove(song.id) }
+            throw LibraryStoreError.sourceBookmarkPersistenceFailed(error.localizedDescription)
+        }
     }
 
     func sortedSongs(_ songs: [Song]? = nil) -> [Song] {

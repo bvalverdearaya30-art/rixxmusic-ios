@@ -370,21 +370,36 @@ private struct PlaybackProgressView: View {
 }
 
 private struct PlaybackVolumeView: View {
-    @State private var level: Float = 0
+    @State private var level: Float = AVAudioSession.sharedInstance().outputVolume
     @State private var active = false
+    private let volumeController = SystemVolumeController()
+
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: "speaker.fill")
                 .frame(width: 18, height: 28, alignment: .center)
-            ZStack {
-                SystemVolumeSlider(level: $level, active: $active).frame(height: 28)
-                GeometryReader { geo in
-                    PlaybackCapsuleTrack(width: geo.size.width, fraction: CGFloat(Double(level)), active: active)
+            GeometryReader { geo in
+                let width = max(1, geo.size.width)
+                ZStack {
+                    PlaybackCapsuleTrack(width: width, fraction: CGFloat(Double(level)), active: active)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
                 }
-                .allowsHitTesting(false)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0).onChanged { gesture in
+                    if !active { active = true }
+                    let next = Float(min(1, max(0, gesture.location.x / width)))
+                    if level != next { level = next }
+                    volumeController.setVolume(next)
+                }.onEnded { _ in active = false })
             }
             .frame(height: 28)
+            .background {
+                HiddenSystemVolumeSlider(controller: volumeController, level: $level, active: $active)
+                    .frame(width: 1, height: 1)
+                    .allowsHitTesting(false)
+                    .opacity(0.01)
+            }
             .accessibilityLabel(Text(L("device_volume")))
             Image(systemName: "speaker.wave.3.fill")
                 .frame(width: 22, height: 28, alignment: .center)
@@ -408,20 +423,34 @@ private struct AirPlayRoutePickerView: UIViewRepresentable {
     }
 }
 
-// The public iOS control adjusts the active route's system media volume and
-// follows hardware buttons. Its own track/thumb are transparent; our capsule
-// draws the visible state while this view keeps system touch behavior.
-private struct SystemVolumeSlider: UIViewRepresentable {
+// System volume still routes through MPVolumeView/UISlider so hardware and route
+// behavior remain native. Touch handling lives in SwiftUI for smooth tracking;
+// KVO updates are ignored while dragging to avoid feedback lag.
+private final class SystemVolumeController {
+    weak var slider: UISlider?
+    func setVolume(_ value: Float) {
+        let clamped = min(1, max(0, value))
+        guard let slider else { return }
+        if slider.value != clamped {
+            slider.value = clamped
+            slider.sendActions(for: .valueChanged)
+        }
+    }
+}
+
+private struct HiddenSystemVolumeSlider: UIViewRepresentable {
+    let controller: SystemVolumeController
     @Binding var level: Float
     @Binding var active: Bool
-    func makeCoordinator() -> Coordinator { Coordinator(level: $level, active: $active) }
+    func makeCoordinator() -> Coordinator { Coordinator(controller: controller, level: $level, active: $active) }
 
     func makeUIView(context: Context) -> MPVolumeView {
         let view = MPVolumeView(frame: .zero)
         view.showsVolumeSlider = true
         view.showsRouteButton = false
-        view.tintColor = .white
-        let clearTrack = UIGraphicsImageRenderer(size: CGSize(width: 1, height: 28)).image { _ in }
+        view.alpha = 0.02
+        view.isUserInteractionEnabled = false
+        let clearTrack = UIGraphicsImageRenderer(size: CGSize(width: 1, height: 1)).image { _ in }
             .resizableImage(withCapInsets: .zero, resizingMode: .stretch)
         let clearThumb = UIGraphicsImageRenderer(size: CGSize(width: 1, height: 1)).image { _ in }
         for state in [UIControl.State.normal, .highlighted, .selected, .disabled] {
@@ -429,39 +458,46 @@ private struct SystemVolumeSlider: UIViewRepresentable {
             view.setMinimumVolumeSliderImage(clearTrack, for: state)
             view.setMaximumVolumeSliderImage(clearTrack, for: state)
         }
-        view.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let press = UILongPressGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handlePress(_:)))
-        press.minimumPressDuration = 0
-        press.allowableMovement = .greatestFiniteMagnitude
-        press.cancelsTouchesInView = false
-        press.delegate = context.coordinator
-        view.addGestureRecognizer(press)
+        DispatchQueue.main.async { context.coordinator.captureSlider(from: view) }
         context.coordinator.startObservingVolume()
         return view
     }
-    func updateUIView(_ uiView: MPVolumeView, context: Context) { uiView.tintColor = .white }
+
+    func updateUIView(_ uiView: MPVolumeView, context: Context) {
+        context.coordinator.captureSlider(from: uiView)
+    }
+
     static func dismantleUIView(_ uiView: MPVolumeView, coordinator: Coordinator) { coordinator.stopObservingVolume() }
 
-    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+    final class Coordinator: NSObject {
+        let controller: SystemVolumeController
         @Binding var level: Float
         @Binding var active: Bool
         private var observation: NSKeyValueObservation?
-        init(level: Binding<Float>, active: Binding<Bool>) { _level = level; _active = active }
+
+        init(controller: SystemVolumeController, level: Binding<Float>, active: Binding<Bool>) {
+            self.controller = controller
+            _level = level
+            _active = active
+        }
+
+        func captureSlider(from volumeView: MPVolumeView) {
+            if controller.slider == nil {
+                controller.slider = volumeView.subviews.compactMap { $0 as? UISlider }.first
+            }
+        }
+
         func startObservingVolume() {
             observation = AVAudioSession.sharedInstance().observe(\.outputVolume, options: [.initial, .new]) { [weak self] session, _ in
-                DispatchQueue.main.async { self?.level = session.outputVolume }
+                DispatchQueue.main.async {
+                    guard let self, !self.active else { return }
+                    let v = session.outputVolume
+                    if self.level != v { self.level = v }
+                }
             }
         }
+
         func stopObservingVolume() { observation?.invalidate(); observation = nil }
-        @objc func handlePress(_ recognizer: UILongPressGestureRecognizer) {
-            switch recognizer.state {
-            case .began, .changed: active = true
-            case .ended, .cancelled, .failed: active = false
-            @unknown default: active = false
-            }
-        }
-        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool { true }
     }
 }
 

@@ -59,7 +59,7 @@ struct ContentView: View {
             if #available(iOS 26.1, *) {
                 tabs
                     .tabViewBottomAccessory(isEnabled: player.currentSong != nil) {
-                        MiniPlayer()
+                        MiniPlayer(usesSystemAccessoryGlass: true)
                     }
             } else {
                 tabs

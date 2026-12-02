@@ -38,8 +38,9 @@ struct FullPlayerView: View {
                                 .simultaneousGesture(dismissDrag)
                             HStack(spacing: 12) {
                                 VStack(alignment: .leading, spacing: 4) {
-                                    Text(song.displayTitle).font(.system(size: 17, weight: .semibold)).lineLimit(2)
-                                    MarqueeArtistName(text: song.displayArtist, artistCount: artistCount(in: song.displayArtist))
+                                    MarqueeSongTitle(text: song.displayTitle)
+                                        .id(song.id)
+                                    MarqueeArtistName(text: song.displayArtist)
                                         .id(song.id)
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -170,60 +171,155 @@ struct FullPlayerView: View {
     }
 }
 
-private struct MarqueeArtistName: View {
+private struct MarqueeSongTitle: View {
     let text: String
-    let artistCount: Int
 
-    @State private var isAnimating = false
-    private let gap: CGFloat = 36
-    private let speed: CGFloat = 22
-
-    private var textWidth: CGFloat {
-        (text as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: 19)]).width
-    }
-
-    private var travelDistance: CGFloat { textWidth + gap }
+    private let font = UIFont.systemFont(ofSize: 17, weight: .semibold)
+    private let swiftUIFont = Font.system(size: 17, weight: .semibold)
 
     var body: some View {
-        GeometryReader { geometry in
-            let shouldScroll = artistCount >= 3 && textWidth > geometry.size.width
-            HStack(spacing: gap) {
-                artistLabel
-                if shouldScroll {
-                    artistLabel
-                }
+        MarqueeText(
+            text: text,
+            font: swiftUIFont,
+            measurementFont: font,
+            color: .white,
+            lineLimit: 2,
+            lineHeight: font.lineHeight,
+            scrollingHeight: font.lineHeight * 2
+        )
+    }
+}
+
+private struct MarqueeArtistName: View {
+    let text: String
+
+    private let font = UIFont.systemFont(ofSize: 19)
+
+    var body: some View {
+        MarqueeText(
+            text: text,
+            font: .system(size: 19),
+            measurementFont: font,
+            color: .white.opacity(0.75),
+            lineLimit: 1,
+            lineHeight: 24,
+            scrollingHeight: 24
+        )
+        .frame(height: 24, alignment: .leading)
+    }
+}
+
+private struct MarqueeText: View {
+    let text: String
+    let font: Font
+    let measurementFont: UIFont
+    let color: Color
+    let lineLimit: Int
+    let lineHeight: CGFloat
+    let scrollingHeight: CGFloat
+
+    @State private var availableWidth: CGFloat = 0
+    @State private var offset: CGFloat = 0
+
+    private let gap: CGFloat = 36
+    private let speed: CGFloat = 22
+    private var textWidth: CGFloat {
+        (text as NSString).size(withAttributes: [.font: measurementFont]).width
+    }
+    private var shouldScroll: Bool { availableWidth > 0 && textWidth > availableWidth }
+
+    var body: some View {
+        Group {
+            if shouldScroll {
+                MarqueeScrollingLabel(
+                    text: text,
+                    font: font,
+                    color: color,
+                    width: availableWidth,
+                    height: lineHeight,
+                    distance: textWidth + gap,
+                    gap: gap,
+                    speed: speed,
+                    offset: $offset
+                )
+                .frame(height: scrollingHeight, alignment: .top)
+            } else {
+                Text(text)
+                    .font(font)
+                    .foregroundColor(color)
+                    .lineLimit(lineLimit)
             }
-            .fixedSize(horizontal: true, vertical: false)
-            .offset(x: shouldScroll && isAnimating ? -travelDistance : 0)
-            .frame(width: geometry.size.width, height: geometry.size.height, alignment: .leading)
-            .clipped()
-            .animation(
-                .linear(duration: Double(travelDistance / speed)).repeatForever(autoreverses: false),
-                value: isAnimating
-            )
-            .onAppear { isAnimating = shouldScroll }
         }
-        .frame(height: 24)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            GeometryReader { geometry in
+                Color.clear
+                    .onAppear { availableWidth = geometry.size.width }
+                    .onChange(of: geometry.size.width) { availableWidth = $0 }
+            }
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(text))
     }
+}
 
-    private var artistLabel: some View {
+private struct MarqueeScrollingLabel: View {
+    let text: String
+    let font: Font
+    let color: Color
+    let width: CGFloat
+    let height: CGFloat
+    let distance: CGFloat
+    let gap: CGFloat
+    let speed: CGFloat
+    @Binding var offset: CGFloat
+
+    var body: some View {
+        GeometryReader { geometry in
+            HStack(spacing: gap) {
+                label
+                label
+            }
+            .fixedSize(horizontal: true, vertical: false)
+            .offset(x: offset)
+            .frame(width: geometry.size.width, height: height, alignment: .leading)
+            .frame(maxHeight: .infinity, alignment: .topLeading)
+            .clipped()
+            .task(id: "\(text)-\(geometry.size.width)") {
+                offset = 0
+                let duration = Double(distance / speed)
+                let movementNanoseconds = UInt64(duration * 1_000_000_000)
+                while !Task.isCancelled {
+                    do {
+                        try await Task.sleep(nanoseconds: 900_000_000)
+                        guard !Task.isCancelled else { return }
+                        withAnimation(.linear(duration: duration)) {
+                            offset = -distance
+                        }
+                        try await Task.sleep(nanoseconds: movementNanoseconds)
+                        guard !Task.isCancelled else { return }
+                        var transaction = Transaction()
+                        transaction.disablesAnimations = true
+                        withTransaction(transaction) {
+                            offset = 0
+                        }
+                    } catch {
+                        return
+                    }
+                }
+            }
+        }
+        .frame(width: width)
+    }
+
+    private var label: some View {
         Text(text)
-            .font(.system(size: 19))
-            .foregroundColor(.white.opacity(0.75))
+            .font(font)
+            .foregroundColor(color)
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
             .accessibilityHidden(true)
     }
-}
-
-private func artistCount(in value: String) -> Int {
-    var separated = value
-    for separator in [",", ";", " & ", " and ", " feat. ", " feat ", " ft. ", " ft ", " featuring "] {
-        separated = separated.replacingOccurrences(of: separator, with: ",", options: .caseInsensitive)
-    }
-    return separated.split(separator: ",").count
 }
 
 private struct PlaybackProgressView: View {

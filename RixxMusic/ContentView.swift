@@ -28,62 +28,23 @@ enum RootTab: String, CaseIterable, Identifiable, Hashable {
 }
 
 private struct LibraryTabIcon: View {
-    let isSelected: Bool
-    private var tint: Color { isSelected ? .accentColor : .secondary }
-
     var body: some View {
         VStack(spacing: 1) {
-            Capsule().fill(tint).frame(width: 11, height: 2)
-            Capsule().fill(tint).frame(width: 16, height: 2)
-            Capsule().fill(tint).frame(width: 21, height: 2)
+            Capsule().frame(width: 11, height: 2)
+            Capsule().frame(width: 16, height: 2)
+            Capsule().frame(width: 21, height: 2)
             ZStack {
                 RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .fill(tint)
+                    .fill(Color.accentColor)
                 Image(systemName: "music.note")
                     .font(.system(size: 12, weight: .heavy))
-                    .foregroundStyle(Color(.systemBackground))
+                    .foregroundStyle(Color.primary)
             }
             .frame(width: 23, height: 16)
         }
+        .foregroundStyle(Color.accentColor)
         .frame(width: 24, height: 25)
         .accessibilityHidden(true)
-    }
-}
-
-private struct RootTabBar: View {
-    @Binding var selectedTab: RootTab
-
-    var body: some View {
-        HStack(spacing: 0) {
-            ForEach(RootTab.allCases) { tab in
-                let isSelected = selectedTab == tab
-                Button {
-                    selectedTab = tab
-                } label: {
-                    VStack(spacing: 3) {
-                        if tab == .library {
-                            LibraryTabIcon(isSelected: isSelected)
-                        } else {
-                            Image(systemName: tab.icon)
-                                .font(.system(size: 18, weight: isSelected ? .semibold : .regular))
-                                .frame(height: 25)
-                        }
-                        Text(tab.title)
-                            .font(.system(size: 9, weight: isSelected ? .semibold : .regular))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                    }
-                    .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
-                    .frame(maxWidth: .infinity, minHeight: 52)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(Text(tab.title))
-                .accessibilityAddTraits(isSelected ? .isSelected : [])
-            }
-        }
-        .padding(.horizontal, 2)
-        .overlay(alignment: .top) { Divider() }
     }
 }
 
@@ -93,24 +54,31 @@ struct ContentView: View {
     @State private var selectedTab: RootTab = .playlists
 
     var body: some View {
-        ZStack {
-            ForEach(RootTab.allCases) { tab in
-                tabContent(for: tab)
-                    .opacity(selectedTab == tab ? 1 : 0)
-                    .allowsHitTesting(selectedTab == tab)
-                    .accessibilityHidden(selectedTab != tab)
-            }
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            VStack(spacing: 0) {
-                if player.currentSong != nil {
-                    MiniPlayer()
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
+        TabView(selection: $selectedTab) {
+            tabContent(for: .playlists)
+                .tabItem { Label(RootTab.playlists.title, systemImage: RootTab.playlists.icon) }
+                .tag(RootTab.playlists)
+            tabContent(for: .favorites)
+                .tabItem { Label(RootTab.favorites.title, systemImage: RootTab.favorites.icon) }
+                .tag(RootTab.favorites)
+            tabContent(for: .library)
+                .tabItem {
+                    Label {
+                        Text(RootTab.library.title)
+                    } icon: {
+                        LibraryTabIcon()
+                    }
                 }
-                RootTabBar(selectedTab: $selectedTab)
-            }
-            .background(.bar)
+                .tag(RootTab.library)
+            tabContent(for: .albums)
+                .tabItem { Label(RootTab.albums.title, systemImage: RootTab.albums.icon) }
+                .tag(RootTab.albums)
+            tabContent(for: .search)
+                .tabItem { Label(RootTab.search.title, systemImage: RootTab.search.icon) }
+                .tag(RootTab.search)
+            tabContent(for: .settings)
+                .tabItem { Label(RootTab.settings.title, systemImage: RootTab.settings.icon) }
+                .tag(RootTab.settings)
         }
         .fullScreenCover(isPresented: $player.showFullPlayer) { FullPlayerView() }
         .preferredColorScheme(colorScheme)
@@ -133,6 +101,13 @@ struct ContentView: View {
                 RootScreen(title: L("search")) { GlobalSearchView(isActive: selectedTab == .search) }
             case .settings:
                 RootScreen(title: L("settings")) { SettingsView() }
+            }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if player.currentSong != nil {
+                MiniPlayer()
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
             }
         }
     }

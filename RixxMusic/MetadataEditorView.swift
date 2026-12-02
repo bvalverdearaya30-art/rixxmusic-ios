@@ -23,8 +23,6 @@ struct MetadataEditorView: View {
     @State private var year: String
     @State private var track: String
     @State private var cover: Data?
-    @State private var albumCover: Data?
-    @State private var applyToAlbum = false
     @State private var pickerTarget = 0
     @State private var showingFiles = false
     @State private var activeSheet: MetadataEditorSheet?
@@ -44,7 +42,6 @@ struct MetadataEditorView: View {
         _year = State(initialValue: song.year)
         _track = State(initialValue: song.track > 0 ? String(song.track) : "")
         _cover = State(initialValue: song.artworkData)
-        _albumCover = State(initialValue: song.artworkData)
         _detectedMetadata = State(initialValue: song.extraMetadata ?? [:])
     }
 
@@ -59,16 +56,8 @@ struct MetadataEditorView: View {
                                 Text(L("choose_photo")).font(.caption2)
                             }
                         }
-                        Button { pickerTarget = 1; activeSheet = .photos } label: {
-                            VStack {
-                                ArtworkView(albumCover, cornerRadius: 10).frame(width: 84, height: 84)
-                                Text(L("album_artwork")).font(.caption2)
-                            }
-                        }
                     }
                     Button(L("choose_file")) { pickerTarget = 2; showingFiles = true }
-                    Toggle("Aplicar portada a todo el álbum", isOn: $applyToAlbum)
-                        .font(.caption)
                 }
 
                 if sourceSong.fileName.lowercased().hasSuffix(".mp3"),
@@ -122,7 +111,7 @@ struct MetadataEditorView: View {
             .sheet(item: $activeSheet) { sheet in
                 switch sheet {
                 case .photos:
-                    PhotoPicker(imageData: pickerTarget == 1 ? $albumCover : $cover)
+                    PhotoPicker(imageData: $cover)
                 case .originalMP3:
                     OpenInPlaceDocumentPicker(
                         contentTypes: [UTType(filenameExtension: "mp3") ?? .audio],
@@ -149,7 +138,7 @@ struct MetadataEditorView: View {
                     let scoped = url.startAccessingSecurityScopedResource()
                     let data = try? Data(contentsOf: url)
                     if scoped { url.stopAccessingSecurityScopedResource() }
-                    if pickerTarget == 1 { albumCover = data } else { cover = data }
+                    cover = data
                 }
             }
             .alert(L("save"), isPresented: Binding(get: { !message.isEmpty }, set: { if !$0 { message = "" } })) {

@@ -43,6 +43,9 @@ final class AudioEngine: NSObject, ObservableObject {
     private var nowPlayingArtworkID: String?
     private var nowPlayingArtwork: MPMediaItemArtwork?
     private var favoriteObservation: AnyCancellable?
+    private var interruptionObserver: NSObjectProtocol?
+    private var pausedByInterruption = false
+    private var manuallyPaused = false
 
     private var store: LibraryStore { LibraryStore.shared }
     private var settings: AppSettings { store.settings }
@@ -58,6 +61,13 @@ final class AudioEngine: NSObject, ObservableObject {
         deckA.volume = volume
         deckB.volume = volume
         configureRemoteCommands()
+        interruptionObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification,
+            object: AVAudioSession.sharedInstance(),
+            queue: .main
+        ) { [weak self] note in
+            self?.handleAudioInterruption(note)
+        }
         favoriteObservation = store.$library
             .map(\.favoriteIDs)
             .removeDuplicates()
@@ -92,6 +102,9 @@ final class AudioEngine: NSObject, ObservableObject {
     func play() {
         guard currentSong != nil else { return }
         setup()
+        manuallyPaused = false
+        pausedByInterruption = false
+        try? AVAudioSession.sharedInstance().setActive(true)
         currentPlayer.play()
         fadingPlayer?.play()
         isPlaying = true
@@ -99,6 +112,12 @@ final class AudioEngine: NSObject, ObservableObject {
     }
 
     func pause() {
+        manuallyPaused = true
+        pausedByInterruption = false
+        pauseForSystem()
+    }
+
+    private func pauseForSystem() {
         currentPlayer.pause()
         fadingPlayer?.pause()
         isPlaying = false
@@ -355,6 +374,33 @@ final class AudioEngine: NSObject, ObservableObject {
             self.next(auto: true)
         }
         endObservers.append(observer)
+    }
+
+    private func handleAudioInterruption(_ note: Notification) {
+        guard let rawType = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+              let type = AVAudioSession.InterruptionType(rawValue: rawType) else { return }
+        switch type {
+        case .began:
+            if isPlaying {
+                pausedByInterruption = true
+                manuallyPaused = false
+                pauseForSystem()
+            }
+        case .ended:
+            let rawOptions = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
+            let options = AVAudioSession.InterruptionOptions(rawValue: rawOptions)
+            let shouldResume = options.contains(.shouldResume)
+            if pausedByInterruption && !manuallyPaused && shouldResume && currentSong != nil {
+                try? AVAudioSession.sharedInstance().setActive(true)
+                currentPlayer.play()
+                fadingPlayer?.play()
+                isPlaying = true
+                updateNowPlaying()
+            }
+            pausedByInterruption = false
+        @unknown default:
+            break
+        }
     }
 
     // MARK: - control remoto y pantalla de bloqueo

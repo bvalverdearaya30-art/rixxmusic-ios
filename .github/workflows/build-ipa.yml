@@ -18,6 +18,16 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate --spec project.yml
 
+      - name: Build unsigned IPA
+        run: chmod +x Scripts/build_unsigned_ipa.sh && ./Scripts/build_unsigned_ipa.sh
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: RixxMusic_1.0.10_unsigned_ipa
+          path: build/RixxMusic_1.0.10_unsigned.ipa
+          if-no-files-found: error
+
       - name: Unit tests
         run: |
           DEVICE_ID="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; data=json.load(sys.stdin); print(next((device["udid"] for runtime in data["devices"].values() for device in runtime if device.get("isAvailable") and device["name"].startswith("iPhone")), ""))')"
@@ -30,13 +40,3 @@ jobs:
             -scheme RixxMusic \
             -destination "platform=iOS Simulator,id=${DEVICE_ID}" \
             CODE_SIGNING_ALLOWED=NO
-
-      - name: Build unsigned IPA
-        run: chmod +x Scripts/build_unsigned_ipa.sh && ./Scripts/build_unsigned_ipa.sh
-
-      - name: Upload IPA
-        uses: actions/upload-artifact@v4
-        with:
-          name: RixxMusic_1.0.10_unsigned_ipa
-          path: build/RixxMusic_1.0.10_unsigned.ipa
-          if-no-files-found: error

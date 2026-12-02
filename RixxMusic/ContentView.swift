@@ -569,14 +569,11 @@ struct AlbumDetailView: View {
     }
 
     private func play(_ song: Song) {
-        let order = AlbumOrganizer.playbackOrder(startingAt: song, in: songs, shuffled: player.shuffle)
-        player.play(song: song, context: order, name: album.title)
+        player.play(song: song, context: songs, name: album.title)
     }
 
     private func shuffle() {
-        guard let first = songs.randomElement() else { return }
-        let order = AlbumOrganizer.playbackOrder(startingAt: first, in: songs, shuffled: true)
-        player.play(song: first, context: order, name: album.title)
+        player.playShuffled(context: songs, name: album.title)
     }
 }
 

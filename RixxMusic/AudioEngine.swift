@@ -46,8 +46,8 @@ final class AudioEngine: NSObject, ObservableObject {
     private var interruptionObserver: NSObjectProtocol?
     private var pausedByInterruption = false
     private var manuallyPaused = false
-    private var queueShuffleGeneration = 0
-    private var queueShufflePending = false
+    private var orderedQueue: [Song] = []
+    private var activePlaylistID: String?
 
     private var store: LibraryStore { LibraryStore.shared }
     private var settings: AppSettings { store.settings }
@@ -81,15 +81,24 @@ final class AudioEngine: NSObject, ObservableObject {
 
     // MARK: - transporte
 
-    func play(song: Song, context: [Song], name: String = "") {
+    func play(song: Song, context: [Song], name: String = "", playlistID: String? = nil) {
         setup()
-        let list = context.isEmpty ? [song] : context
-        invalidatePendingQueueShuffle()
+        var list = context.isEmpty ? [song] : context
+        if !list.contains(where: { $0.id == song.id }) { list.insert(song, at: 0) }
+        orderedQueue = list
+        activePlaylistID = playlistID
         preparedID = nil
-        queue = list
-        currentIndex = max(0, list.firstIndex(where: { $0.id == song.id }) ?? 0)
+        queue = shuffle ? PlaybackQueueOrder.shuffled(list, startingAt: song) : list
+        currentIndex = queue.firstIndex(where: { $0.id == song.id }) ?? 0
         contextName = name
         start(song: song, crossfade: false)
+    }
+
+    func playShuffled(context: [Song], name: String = "", playlistID: String? = nil) {
+        guard let first = context.randomElement() else { return }
+        shuffle = true
+        store.updateSettings { $0.shuffle = true }
+        play(song: first, context: context, name: name, playlistID: playlistID)
     }
 
     func toggle() {
@@ -134,6 +143,8 @@ final class AudioEngine: NSObject, ObservableObject {
         deckB.pause()
         isPlaying = false
         currentSong = nil
+        orderedQueue = []
+        activePlaylistID = nil
         progress = 0
         duration = 0
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
@@ -142,8 +153,6 @@ final class AudioEngine: NSObject, ObservableObject {
 
     func next(auto: Bool = false) {
         guard !queue.isEmpty else { return }
-        let rescheduleShuffle = queueShufflePending
-        invalidatePendingQueueShuffle()
         if repeatMode == .one {
             if auto {
                 finishFade()
@@ -152,7 +161,6 @@ final class AudioEngine: NSObject, ObservableObject {
             } else {
                 restartRepeatOneWithoutCrossfade()
             }
-            if rescheduleShuffle && shuffle { scheduleQueueShuffle() }
             return
         }
         var next = currentIndex + 1
@@ -169,29 +177,23 @@ final class AudioEngine: NSObject, ObservableObject {
         // Manual skip and natural-end fallback never overlap tracks. Only the
         // periodic end-of-track observer starts a crossfade before the end.
         start(song: queue[next], crossfade: false)
-        if rescheduleShuffle && shuffle { scheduleQueueShuffle() }
     }
 
     func previous() {
         guard !queue.isEmpty else { return }
-        let rescheduleShuffle = queueShufflePending
-        invalidatePendingQueueShuffle()
         if repeatMode == .one {
             if progress > 3 { seek(to: 0) }
             else { restartRepeatOneWithoutCrossfade() }
-            if rescheduleShuffle && shuffle { scheduleQueueShuffle() }
             return
         }
         if progress > 3 {
             seek(to: 0)
-            if rescheduleShuffle && shuffle { scheduleQueueShuffle() }
             return
         }
         var index = currentIndex - 1
         if index < 0 { index = repeatMode == .all ? queue.count - 1 : 0 }
         currentIndex = index
         start(song: queue[index], crossfade: false)
-        if rescheduleShuffle && shuffle { scheduleQueueShuffle() }
     }
 
     private func restartRepeatOneWithoutCrossfade() {
@@ -211,8 +213,11 @@ final class AudioEngine: NSObject, ObservableObject {
 
     func playNext(song: Song) {
         if queue.isEmpty { play(song: song, context: [song]); return }
-        invalidatePendingQueueShuffle()
         queue.insert(song, at: min(currentIndex + 1, queue.count))
+        if shuffle {
+            let index = orderedQueue.firstIndex(where: { $0.id == currentSong?.id }) ?? max(0, orderedQueue.count - 1)
+            orderedQueue.insert(song, at: min(index + 1, orderedQueue.count))
+        } else { orderedQueue = queue }
         refreshPreparedNext()
     }
 
@@ -223,8 +228,12 @@ final class AudioEngine: NSObject, ObservableObject {
 
     func removeUpcoming(at index: Int) {
         guard queue.indices.contains(index), index > currentIndex else { return }
-        invalidatePendingQueueShuffle()
-        queue.remove(at: index)
+        let removed = queue.remove(at: index)
+        if shuffle {
+            if let originalIndex = orderedQueue.lastIndex(where: { $0.id == removed.id }) {
+                orderedQueue.remove(at: originalIndex)
+            }
+        } else { orderedQueue = queue }
         refreshPreparedNext()
     }
 
@@ -232,64 +241,65 @@ final class AudioEngine: NSObject, ObservableObject {
         let first = currentIndex + 1
         guard first < queue.count, offsets.allSatisfy({ $0 >= 0 && $0 < queue.count - first }),
               destination >= 0, destination <= queue.count - first else { return }
-        invalidatePendingQueueShuffle()
         var tail = Array(queue.dropFirst(first))
         tail.move(fromOffsets: offsets, toOffset: destination)
         queue = Array(queue.prefix(first)) + tail
+        if !shuffle { orderedQueue = queue }
         refreshPreparedNext()
     }
 
     func selectQueueIndex(_ index: Int) {
         guard queue.indices.contains(index), index != currentIndex else { return }
-        let rescheduleShuffle = queueShufflePending
-        invalidatePendingQueueShuffle()
         currentIndex = index
         start(song: queue[index], crossfade: false)
-        if rescheduleShuffle && shuffle { scheduleQueueShuffle() }
     }
 
     func clearUpcoming() {
         if currentIndex + 1 < queue.count {
-            invalidatePendingQueueShuffle()
             queue.removeSubrange((currentIndex + 1)..<queue.count)
+            if shuffle {
+                var counts: [String: Int] = [:]
+                for song in queue { counts[song.id, default: 0] += 1 }
+                orderedQueue = orderedQueue.filter { song in
+                    guard counts[song.id, default: 0] > 0 else { return false }
+                    counts[song.id, default: 0] -= 1
+                    return true
+                }
+            } else { orderedQueue = queue }
             refreshPreparedNext()
         }
     }
 
     func setShuffle(_ enabled: Bool) {
         guard shuffle != enabled else { return }
-        invalidatePendingQueueShuffle()
         shuffle = enabled
-        if enabled { scheduleQueueShuffle() }
-    }
-
-    private func scheduleQueueShuffle() {
-        guard shuffle, !queue.isEmpty else { return }
-        queueShuffleGeneration += 1
-        let generation = queueShuffleGeneration
-        queueShufflePending = true
-        let queueSnapshot = queue
-        let indexSnapshot = currentIndex
-        DispatchQueue.global(qos: .userInitiated).async {
-            let head = Array(queueSnapshot.prefix(indexSnapshot + 1))
-            var tail = Array(queueSnapshot.dropFirst(indexSnapshot + 1))
-            tail.shuffle()
-            let shuffledQueue = head + tail
-            DispatchQueue.main.async {
-                guard self.queueShuffleGeneration == generation, self.shuffle else { return }
-                guard self.currentIndex == indexSnapshot else {
-                    self.scheduleQueueShuffle()
-                    return
-                }
-                self.queue = shuffledQueue
-                self.queueShufflePending = false
-            }
+        guard let song = currentSong, !queue.isEmpty else { return }
+        if enabled {
+            // Preserve the exact visible order, then randomize without restarting audio.
+            orderedQueue = queue
+            queue = PlaybackQueueOrder.shuffled(orderedQueue, startingAt: song)
+            currentIndex = 0
+        } else {
+            restoreOrderedQueue(keeping: song)
         }
+        refreshPreparedNext()
     }
 
-    private func invalidatePendingQueueShuffle() {
-        queueShuffleGeneration += 1
-        queueShufflePending = false
+    private func restoreOrderedQueue(keeping song: Song) {
+        guard !orderedQueue.isEmpty else { return }
+        queue = orderedQueue
+        currentIndex = queue.firstIndex(where: { $0.id == song.id }) ?? 0
+    }
+
+    // Called when the user changes the sort or manual order of the active playlist.
+    // Retain queue-only additions and removals, and leave the playing song untouched.
+    func syncPlaylistOrder(id: String, songs: [Song]) {
+        guard activePlaylistID == id, let song = currentSong else { return }
+        orderedQueue = PlaybackQueueOrder.reordered(orderedQueue, following: songs)
+        if !shuffle {
+            restoreOrderedQueue(keeping: song)
+            refreshPreparedNext()
+        }
     }
 
     private func refreshPreparedNext() {
@@ -552,8 +562,7 @@ final class AudioEngine: NSObject, ObservableObject {
     }
 
     func refreshSettings() {
-        if shuffle != settings.shuffle { invalidatePendingQueueShuffle() }
-        shuffle = settings.shuffle
+        setShuffle(settings.shuffle)
         repeatMode = settings.repeatMode
     }
 }

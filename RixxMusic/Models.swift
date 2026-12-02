@@ -495,6 +495,30 @@ enum PlaylistListSortMode: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+// The displayed collection order is independent of the temporary playback shuffle.
+enum PlaybackQueueOrder {
+    static func shuffled(_ songs: [Song], startingAt song: Song) -> [Song] {
+        var remaining = songs
+        if let index = remaining.firstIndex(where: { $0.id == song.id }) {
+            remaining.remove(at: index)
+        }
+        remaining.shuffle()
+        return [song] + remaining
+    }
+
+    static func reordered(_ songs: [Song], following source: [Song]) -> [Song] {
+        var rank: [String: Int] = [:]
+        for (index, song) in source.enumerated() where rank[song.id] == nil {
+            rank[song.id] = index
+        }
+        return songs.enumerated().sorted { lhs, rhs in
+            let left = rank[lhs.element.id] ?? Int.max
+            let right = rank[rhs.element.id] ?? Int.max
+            return left == right ? lhs.offset < rhs.offset : left < right
+        }.map { $0.element }
+    }
+}
+
 enum SongSorter {
     static func sorted(_ songs: [Song], by mode: SortMode, direction: SortDirection) -> [Song] {
         guard mode != .manual else { return songs }

@@ -406,6 +406,29 @@ final class RixxMusicTests: XCTestCase {
         XCTAssertNil(AlbumOrganizer.group(containing: song, in: groups))
     }
 
+    func testPlaybackShufflePreservesSourceAndCurrentSong() {
+        let songs = [makeSong(id: "a"), makeSong(id: "b"), makeSong(id: "c"), makeSong(id: "d")]
+        let shuffled = PlaybackQueueOrder.shuffled(songs, startingAt: songs[2])
+        XCTAssertEqual(shuffled.first?.id, "c")
+        XCTAssertEqual(shuffled.count, songs.count)
+        XCTAssertEqual(Set(shuffled.map(\.id)), Set(songs.map(\.id)))
+        XCTAssertEqual(songs.map(\.id), ["a", "b", "c", "d"])
+        XCTAssertEqual(songs.firstIndex(where: { $0.id == shuffled[0].id }), 2)
+    }
+
+    func testPlaybackOrderFollowsPlaylistSortAndKeepsQueueOnlyEntries() {
+        let a = makeSong(id: "a", artist: "Z", dateAdded: 2, dateModified: 5)
+        let b = makeSong(id: "b", artist: "A", dateAdded: 1, dateModified: 8)
+        let c = makeSong(id: "c", artist: "M", dateAdded: 3, dateModified: 1)
+        let extra = makeSong(id: "extra")
+        let queue = [a, c, extra]
+        let artist = SongSorter.sorted([a, b, c], by: .artist, direction: .ascending)
+        XCTAssertEqual(PlaybackQueueOrder.reordered(queue, following: artist).map(\.id), ["c", "a", "extra"])
+        let modified = SongSorter.sorted([a, b, c], by: .dateModified, direction: .descending)
+        XCTAssertEqual(PlaybackQueueOrder.reordered(queue, following: modified).map(\.id), ["a", "c", "extra"])
+        XCTAssertEqual(PlaybackQueueOrder.reordered(queue, following: [c, b, a]).map(\.id), ["c", "a", "extra"])
+    }
+
     func testAlbumShufflePreservesEverySongAndSelectedStartingTrack() {
         let songs = (0..<200).map { index in
             makeSong(id: "song-\(index)", title: "Canción \(index)", dateAdded: Double(index))

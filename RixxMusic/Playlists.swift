@@ -120,14 +120,11 @@ struct PlaylistDetailView: View {
                         isDisabled: songs.isEmpty,
                         isAddDisabled: store.isImporting,
                         onShuffle: {
-                            let shuffled = songs.shuffled()
-                            if let first = shuffled.first {
-                                player.play(song: first, context: shuffled, name: playlist.name)
-                            }
+                            player.playShuffled(context: songs, name: playlist.name, playlistID: playlist.id)
                         },
                         onPlay: {
                             if let first = songs.first {
-                                player.play(song: first, context: songs, name: playlist.name)
+                                player.play(song: first, context: songs, name: playlist.name, playlistID: playlist.id)
                             }
                         },
                         onAdd: { showingAddOptions = true }
@@ -141,7 +138,7 @@ struct PlaylistDetailView: View {
                     ForEach(visibleSongs) { song in
                         HStack(spacing: 10) {
                             Button {
-                                player.play(song: song, context: visibleSongs, name: playlist.name)
+                                player.play(song: song, context: visibleSongs, name: playlist.name, playlistID: playlist.id)
                             } label: {
                                 HStack(spacing: 10) {
                                     ArtworkView(song.artworkData).frame(width: 42, height: 42)
@@ -282,6 +279,9 @@ struct PlaylistDetailView: View {
             } else { Text(L("no_results")) }
         }
         .navigationTitle(L("playlists"))
+        .onChange(of: songs.map(\.id)) { _ in
+            player.syncPlaylistOrder(id: playlistID, songs: songs)
+        }
         .onAppear {
             if playlist?.sortMode == .manual { editMode = .active }
         }

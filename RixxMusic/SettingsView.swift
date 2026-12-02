@@ -53,12 +53,16 @@ struct SettingsView: View {
                     Text(L("all")).tag(RepeatMode.all)
                     Text(L("one")).tag(RepeatMode.one)
                 }
+                .tint(store.settings.accentColor.color)
+                .id(store.settings.accentColorID)
             }
 
             Section(L("appearance")) {
                 Picker(L("theme"), selection: enumBinding(\.theme, default: .system)) {
                     ForEach(ThemeMode.allCases) { Text($0.label).tag($0) }
                 }
+                .tint(store.settings.accentColor.color)
+                .id(store.settings.accentColorID)
 
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Color de acento")
@@ -102,6 +106,8 @@ struct SettingsView: View {
                 Picker(L("language"), selection: enumBinding(\.language, default: .system)) {
                     ForEach(LanguageMode.allCases) { Text($0.label).tag($0) }
                 }
+                .tint(store.settings.accentColor.color)
+                .id(store.settings.accentColorID)
                 Picker(L("sort_by"), selection: Binding(get: { store.settings.sortMode }, set: { mode in
                     store.updateSettings {
                         $0.sortMode = mode
@@ -110,9 +116,13 @@ struct SettingsView: View {
                 })) {
                     ForEach(SortMode.libraryOptions) { Text($0.label).tag($0) }
                 }
+                .tint(store.settings.accentColor.color)
+                .id(store.settings.accentColorID)
                 Picker(L("sort_direction"), selection: enumBinding(\.sortDirection, default: .descending)) {
                     ForEach(SortDirection.allCases) { Text($0.label).tag($0) }
                 }
+                .tint(store.settings.accentColor.color)
+                .id(store.settings.accentColorID)
                 Picker(L("sort_playlists_by"), selection: Binding(get: { store.settings.playlistSortMode }, set: { mode in
                     store.updateSettings {
                         $0.playlistSortMode = mode
@@ -121,9 +131,13 @@ struct SettingsView: View {
                 })) {
                     ForEach(PlaylistListSortMode.allCases) { Text($0.label).tag($0) }
                 }
+                .tint(store.settings.accentColor.color)
+                .id(store.settings.accentColorID)
                 Picker(L("sort_direction"), selection: enumBinding(\.playlistSortDirection, default: .descending)) {
                     ForEach(SortDirection.allCases) { Text($0.label).tag($0) }
                 }
+                .tint(store.settings.accentColor.color)
+                .id(store.settings.accentColorID)
             }
 
             Section(L("backup")) {

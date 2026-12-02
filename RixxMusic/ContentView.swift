@@ -56,18 +56,8 @@ struct ContentView: View {
 
     var body: some View {
         Group {
-            if #available(iOS 26.1, *) {
-                tabs
-                    .tabBarMinimizeBehavior(.never)
-                    .tabViewBottomAccessory(isEnabled: player.currentSong != nil) {
-                        // Keep the full 61-point player, including its bottom progress line.
-                        MiniPlayer(usesSystemAccessoryGlass: true)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 61)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 4)
-                    }
+            if #available(iOS 26.0, *) {
+                tabs.tabBarMinimizeBehavior(.never)
             } else {
                 tabs
             }
@@ -117,31 +107,36 @@ struct ContentView: View {
 
     @ViewBuilder
     private func tabContent(for tab: RootTab) -> some View {
-        Group {
-            switch tab {
-            case .playlists:
-                RootScreen(title: "Listas") { PlaylistListView() }
-            case .favorites:
-                RootScreen(title: L("favorites")) { FavoritesView() }
-            case .library:
-                LibraryHomeView()
-            case .albums:
-                RootScreen(title: L("albums")) { AlbumLibraryView() }
-            case .search:
-                RootScreen(title: L("search")) { GlobalSearchView(isActive: selectedTab == .search) }
-            case .settings:
-                RootScreen(title: L("settings")) { SettingsView() }
+        // Keep the mini player outside each navigation stack, so pushing a
+        // related album cannot hide it. Avoid the system accessory's capsule
+        // sizing: use the same standalone Liquid Glass card as the album sheet.
+        VStack(spacing: 0) {
+            Group {
+                switch tab {
+                case .playlists:
+                    RootScreen(title: "Listas") { PlaylistListView() }
+                case .favorites:
+                    RootScreen(title: L("favorites")) { FavoritesView() }
+                case .library:
+                    LibraryHomeView()
+                case .albums:
+                    RootScreen(title: L("albums")) { AlbumLibraryView() }
+                case .search:
+                    RootScreen(title: L("search")) { GlobalSearchView(isActive: selectedTab == .search) }
+                case .settings:
+                    RootScreen(title: L("settings")) { SettingsView() }
+                }
             }
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if #available(iOS 26.1, *) {
-                EmptyView()
-            } else if player.currentSong != nil {
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            if player.currentSong != nil {
                 MiniPlayer()
+                    .frame(maxWidth: .infinity)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 4)
+                    .layoutPriority(1)
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var colorScheme: ColorScheme? {

@@ -64,24 +64,14 @@ struct ContentView: View {
                 .id(tabResetIDs[.favorites, default: 0])
                 .tabItem { Label(RootTab.favorites.title, systemImage: RootTab.favorites.icon) }
                 .tag(RootTab.favorites)
-            tabContent(for: .library)
-                .id(tabResetIDs[.library, default: 0])
-                .tabItem {
-                    Label {
-                        Text(RootTab.library.title)
-                    } icon: {
-                        LibraryTabIcon()
-                    }
-                }
-                .tag(RootTab.library)
-            tabContent(for: .albums)
-                .id(tabResetIDs[.albums, default: 0])
-                .tabItem { Label(RootTab.albums.title, systemImage: RootTab.albums.icon) }
-                .tag(RootTab.albums)
             tabContent(for: .search)
                 .id(tabResetIDs[.search, default: 0])
                 .tabItem { Label(RootTab.search.title, systemImage: RootTab.search.icon) }
                 .tag(RootTab.search)
+            tabContent(for: .albums)
+                .id(tabResetIDs[.albums, default: 0])
+                .tabItem { Label(RootTab.albums.title, systemImage: RootTab.albums.icon) }
+                .tag(RootTab.albums)
             tabContent(for: .settings)
                 .id(tabResetIDs[.settings, default: 0])
                 .tabItem { Label(RootTab.settings.title, systemImage: RootTab.settings.icon) }

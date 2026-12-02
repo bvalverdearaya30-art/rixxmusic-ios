@@ -84,6 +84,7 @@ struct ArtworkView: View {
 }
 
 private struct MiniPlayerProgress: View {
+    @EnvironmentObject private var store: LibraryStore
     @ObservedObject var clock: PlaybackClock
     private var progressFraction: CGFloat {
         guard clock.duration.isFinite, clock.duration > 0, clock.progress.isFinite else { return 0 }
@@ -95,7 +96,7 @@ private struct MiniPlayerProgress: View {
             ZStack(alignment: .leading) {
                 Capsule().fill(Color.primary.opacity(0.12))
                 Capsule()
-                    .fill(Color.accentColor)
+                    .fill(store.settings.accentColor.color)
                     .frame(width: geometry.size.width * progressFraction)
             }
         }

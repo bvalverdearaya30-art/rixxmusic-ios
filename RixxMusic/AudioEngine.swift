@@ -139,10 +139,14 @@ final class AudioEngine: NSObject, ObservableObject {
 
     func next(auto: Bool = false) {
         guard !queue.isEmpty else { return }
-        if auto && repeatMode == .one {
-            finishFade()
-            seek(to: 0)
-            play()
+        if repeatMode == .one {
+            if auto {
+                finishFade()
+                seek(to: 0)
+                play()
+            } else {
+                restartRepeatOneWithoutCrossfade()
+            }
             return
         }
         var next = currentIndex + 1
@@ -163,6 +167,11 @@ final class AudioEngine: NSObject, ObservableObject {
 
     func previous() {
         guard !queue.isEmpty else { return }
+        if repeatMode == .one {
+            if progress > 3 { seek(to: 0) }
+            else { restartRepeatOneWithoutCrossfade() }
+            return
+        }
         if progress > 3 {
             seek(to: 0)
             return
@@ -171,6 +180,12 @@ final class AudioEngine: NSObject, ObservableObject {
         if index < 0 { index = repeatMode == .all ? queue.count - 1 : 0 }
         currentIndex = index
         start(song: queue[index], crossfade: false)
+    }
+
+    private func restartRepeatOneWithoutCrossfade() {
+        guard let song = repeatOneSong() else { return }
+        finishFade()
+        start(song: song, crossfade: false)
     }
 
     func seek(to seconds: Double) {
@@ -232,7 +247,7 @@ final class AudioEngine: NSObject, ObservableObject {
     private func refreshPreparedNext() {
         // Never interrupt a fade already in progress. The outgoing deck is still busy.
         guard fadingPlayer == nil else { return }
-        let nextID = nextAutomaticIndex().map { queue[$0].id }
+        let nextID = repeatOneSong()?.id ?? nextAutomaticIndex().map { queue[$0].id }
         guard preparedID != nextID else { return }
         inactivePlayer.cancelPendingPrerolls()
         inactivePlayer.replaceCurrentItem(with: nil)
@@ -248,6 +263,11 @@ final class AudioEngine: NSObject, ObservableObject {
         return repeatMode == .all ? 0 : nil
     }
 
+    private func repeatOneSong() -> Song? {
+        guard repeatMode == .one, let song = currentSong else { return nil }
+        return song
+    }
+
     private func finishFade() {
         fadingPlayer?.pause()
         fadingPlayer?.replaceCurrentItem(with: nil)
@@ -258,7 +278,16 @@ final class AudioEngine: NSObject, ObservableObject {
     }
 
     private func prepareNext() {
-        guard fadingPlayer == nil, let index = nextAutomaticIndex() else { return }
+        guard fadingPlayer == nil else { return }
+        if let song = repeatOneSong() {
+            guard settings.crossfadeEnabled, min(max(0, settings.crossfadeSeconds), 30) > 0.15 else { return }
+            guard preparedID != song.id || inactivePlayer.currentItem == nil else { return }
+            inactivePlayer.replaceCurrentItem(with: makeItem(for: song, fadeIn: 0, fadeOut: fadeOutDuration(for: song)))
+            preparedID = song.id
+            if inactivePlayer.status == .readyToPlay { inactivePlayer.preroll(atRate: 1) { _ in } }
+            return
+        }
+        guard let index = nextAutomaticIndex() else { return }
         let song = queue[index]
         guard preparedID != song.id else { return }
         inactivePlayer.replaceCurrentItem(with: makeItem(for: song, fadeIn: 0, fadeOut: fadeOutDuration(for: song)))
@@ -352,10 +381,16 @@ final class AudioEngine: NSObject, ObservableObject {
                 self.prepareNext()
                 let fade = min(max(0, self.settings.crossfadeSeconds), 30)
                 let remaining = self.duration - elapsed
-                if self.settings.crossfadeEnabled, fade > 0, elapsed > 0.1, remaining > 0, remaining <= fade, let index = self.nextAutomaticIndex(), self.preparedID == self.queue[index].id, self.inactivePlayer.currentItem?.status == .readyToPlay {
-                    self.currentIndex = index
-                    self.start(song: self.queue[index], crossfade: true)
-                    return
+                if self.settings.crossfadeEnabled, fade > 0, elapsed > 0.1, remaining > 0, remaining <= fade {
+                    if let song = self.repeatOneSong(), self.preparedID == song.id, self.inactivePlayer.currentItem?.status == .readyToPlay {
+                        self.start(song: song, crossfade: true)
+                        return
+                    }
+                    if let index = self.nextAutomaticIndex(), self.preparedID == self.queue[index].id, self.inactivePlayer.currentItem?.status == .readyToPlay {
+                        self.currentIndex = index
+                        self.start(song: self.queue[index], crossfade: true)
+                        return
+                    }
                 }
             }
             let second = Int(elapsed)

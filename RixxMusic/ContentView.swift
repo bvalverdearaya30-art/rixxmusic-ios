@@ -130,7 +130,7 @@ struct ContentView: View {
             case .albums:
                 RootScreen(title: L("albums")) { AlbumLibraryView() }
             case .search:
-                RootScreen(title: L("search")) { SearchView(isActive: selectedTab == .search) }
+                RootScreen(title: L("search")) { GlobalSearchView(isActive: selectedTab == .search) }
             case .settings:
                 RootScreen(title: L("settings")) { SettingsView() }
             }
@@ -800,7 +800,7 @@ private struct SearchPresentation {
     let appearingSongs: [Song]
 }
 
-struct SearchView: View {
+struct GlobalSearchView: View {
     @EnvironmentObject private var store: LibraryStore
     @State private var query = ""
     @State private var filter: SearchFilter = .all
@@ -850,20 +850,7 @@ struct SearchView: View {
 
     var body: some View {
         let matches = results
-        let hasVisibleResults: Bool
-        switch filter {
-        case .all:
-            hasVisibleResults = !matches.artists.isEmpty || !matches.titleAlbums.isEmpty ||
-                !matches.artistAlbums.isEmpty || !matches.appearingAlbums.isEmpty ||
-                !matches.songs.isEmpty || !matches.appearingSongs.isEmpty
-        case .artists:
-            hasVisibleResults = !matches.artists.isEmpty
-        case .albums:
-            hasVisibleResults = !matches.titleAlbums.isEmpty || !matches.artistAlbums.isEmpty ||
-                !matches.appearingAlbums.isEmpty
-        case .songs:
-            hasVisibleResults = !matches.songs.isEmpty || !matches.appearingSongs.isEmpty
-        }
+        let hasVisibleResults = showsAnyResults(for: matches)
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 Image(systemName: "magnifyingglass")
@@ -1042,6 +1029,32 @@ struct SearchView: View {
         }
     }
 
+    private func showsAnyResults(for matches: SearchPresentation) -> Bool {
+        switch filter {
+        case .all:
+            return !matches.artists.isEmpty || !matches.titleAlbums.isEmpty ||
+                !matches.artistAlbums.isEmpty || !matches.appearingAlbums.isEmpty ||
+                !matches.songs.isEmpty || !matches.appearingSongs.isEmpty
+        case .artists:
+            return !matches.artists.isEmpty
+        case .albums:
+            return !matches.titleAlbums.isEmpty || !matches.artistAlbums.isEmpty ||
+                !matches.appearingAlbums.isEmpty
+        case .songs:
+            return !matches.songs.isEmpty || !matches.appearingSongs.isEmpty
+        }
+    }
+
+    private func uniqueSongs(_ songs: [Song]) -> [Song] {
+        var seen = Set<String>()
+        return songs.filter { seen.insert($0.id).inserted }
+    }
+
+    private func uniqueAlbums(_ albums: [AlbumGroup]) -> [AlbumGroup] {
+        var seen = Set<String>()
+        return albums.filter { seen.insert($0.id).inserted }
+    }
+
 }
 
 private struct RelatedContentSection<Content: View>: View {
@@ -1143,6 +1156,78 @@ private struct ArtistDetailView: View {
                 Section(L("albums")) {
                     ForEach(artist.albums) { album in
                         albumRow(album)
+                    }
+                }
+
+                struct SearchView: View {
+                    @EnvironmentObject var store: LibraryStore
+                    @State private var query = ""
+
+                    private var matchedSongs: [Song] {
+                        let q = query.lowercased()
+                        guard !q.isEmpty else { return [] }
+                        return store.sortedSongs().filter {
+                            $0.displayTitle.lowercased().contains(q) || $0.displayArtist.lowercased().contains(q) ||
+                            $0.displayAlbum.lowercased().contains(q) || $0.genre.lowercased().contains(q)
+                        }
+                    }
+
+                    private var matchedArtists: [String] {
+                        let q = query.lowercased()
+                        return Array(Set(store.library.songs.filter { $0.displayArtist.lowercased().contains(q) }.map { $0.displayArtist })).sorted()
+                    }
+
+                    private var matchedAlbums: [String] {
+                        let q = query.lowercased()
+                        return Array(Set(store.library.songs.filter { $0.displayAlbum.lowercased().contains(q) }.map { $0.displayAlbum })).sorted()
+                    }
+
+                    private var matchedPlaylists: [Playlist] {
+                        let q = query.lowercased()
+                        return store.sortedPlaylists().filter { $0.name.lowercased().contains(q) }
+                    }
+
+                    var body: some View {
+                        List {
+                            Section {
+                                TextField(L("search"), text: $query)
+                                    .textFieldStyle(.roundedBorder)
+                            }
+                            if !matchedSongs.isEmpty {
+                                Section(L("songs")) {
+                                    ForEach(matchedSongs) { SongRow(song: $0, context: matchedSongs) }
+                                }
+                            }
+                            if !matchedArtists.isEmpty {
+                                Section(L("artists")) {
+                                    ForEach(matchedArtists, id: \.self) { name in
+                                        NavigationLink(name) {
+                                            SongListView(songs: store.library.songs.filter { $0.displayArtist == name }, title: name)
+                                        }
+                                    }
+                                }
+                            }
+                            if !matchedAlbums.isEmpty {
+                                Section(L("albums")) {
+                                    ForEach(matchedAlbums, id: \.self) { name in
+                                        NavigationLink(name) {
+                                            SongListView(songs: store.library.songs.filter { $0.displayAlbum == name }, title: name)
+                                        }
+                                    }
+                                }
+                            }
+                            if !matchedPlaylists.isEmpty {
+                                Section(L("playlists")) {
+                                    ForEach(matchedPlaylists) { playlist in
+                                        NavigationLink(playlist.name) { PlaylistDetailView(playlistID: playlist.id) }
+                                    }
+                                }
+                            }
+                            if !query.isEmpty && matchedSongs.isEmpty && matchedArtists.isEmpty && matchedAlbums.isEmpty && matchedPlaylists.isEmpty {
+                                Text(L("no_results")).foregroundColor(.secondary)
+                            }
+                        }
+                        .navigationTitle(L("search"))
                     }
                 }
             }

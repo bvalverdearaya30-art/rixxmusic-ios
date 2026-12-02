@@ -132,6 +132,13 @@ struct FullPlayerView: View {
                     }
             }
             .navigationViewStyle(.stack)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if player.currentSong != nil {
+                    MiniPlayer(onOpenFullPlayer: { albumDestination = nil })
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                }
+            }
         }
     }
 

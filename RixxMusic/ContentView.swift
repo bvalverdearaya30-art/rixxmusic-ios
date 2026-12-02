@@ -127,6 +127,25 @@ struct ContentView: View {
     }
 }
 
+// Native TabView re-selection pops embedded NavigationStacks on iOS 18+.
+// Keep the legacy navigation container for older supported iOS versions.
+private struct RootNavigationContainer<Content: View>: View {
+    let content: Content
+
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    var body: some View {
+        if #available(iOS 16.0, *) {
+            NavigationStack { content }
+        } else {
+            NavigationView { content }
+                .navigationViewStyle(.stack)
+        }
+    }
+}
+
 struct RootScreen<Content: View>: View {
     let title: String
     let content: Content
@@ -137,11 +156,10 @@ struct RootScreen<Content: View>: View {
     }
 
     var body: some View {
-        NavigationView {
+        RootNavigationContainer {
             content
                 .navigationTitle(title)
         }
-        .navigationViewStyle(.stack)
     }
 }
 
@@ -198,7 +216,7 @@ struct LibraryHomeView: View {
     }
 
     var body: some View {
-        NavigationView {
+        RootNavigationContainer {
             List {
                 Section {
                     Button {
@@ -294,7 +312,6 @@ struct LibraryHomeView: View {
                 Button(L("done"), role: .cancel) { importMessage = "" }
             } message: { Text(importMessage) }
         }
-        .navigationViewStyle(.stack)
     }
 
     private var recentSongs: [Song] {

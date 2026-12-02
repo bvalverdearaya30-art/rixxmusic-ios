@@ -23,8 +23,7 @@ struct MetadataEditorView: View {
     @State private var year: String
     @State private var track: String
     @State private var cover: Data?
-    @State private var pickerTarget = 0
-    @State private var showingFiles = false
+
     @State private var activeSheet: MetadataEditorSheet?
     @State private var showOriginalRelinkButton = false
     @State private var message = ""
@@ -50,14 +49,13 @@ struct MetadataEditorView: View {
             Form {
                 Section(L("artwork")) {
                     HStack(spacing: 16) {
-                        Button { pickerTarget = 0; activeSheet = .photos } label: {
+                        Button { activeSheet = .photos } label: {
                             VStack {
                                 ArtworkView(cover, cornerRadius: 10).frame(width: 84, height: 84)
                                 Text(L("choose_photo")).font(.caption2)
                             }
                         }
                     }
-                    Button(L("choose_file")) { pickerTarget = 2; showingFiles = true }
                 }
 
                 if sourceSong.fileName.lowercased().hasSuffix(".mp3"),
@@ -131,14 +129,6 @@ struct MetadataEditorView: View {
                         },
                         onCancel: { activeSheet = nil }
                     )
-                }
-            }
-            .fileImporter(isPresented: $showingFiles, allowedContentTypes: [.image], allowsMultipleSelection: false) { result in
-                if case .success(let urls) = result, let url = urls.first {
-                    let scoped = url.startAccessingSecurityScopedResource()
-                    let data = try? Data(contentsOf: url)
-                    if scoped { url.stopAccessingSecurityScopedResource() }
-                    cover = data
                 }
             }
             .alert(L("save"), isPresented: Binding(get: { !message.isEmpty }, set: { if !$0 { message = "" } })) {

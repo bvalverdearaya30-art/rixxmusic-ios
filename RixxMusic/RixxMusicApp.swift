@@ -17,10 +17,10 @@ struct RixxMusicApp: App {
                 .environmentObject(store)
                 .environmentObject(player)
                 .tint(store.settings.accentColor.color)
-                .onAppear { player.refreshSettings() }
+                .onAppear { player.refreshSettings(); player.restorePlaybackOnce() }
                 .onChange(of: scenePhase) { phase in
                     if phase == .active { player.refreshSettings() }
-                    else { store.flushFavoriteSave() }
+                    else { player.savePlayback(); store.flushFavoriteSave() }
                 }
         }
     }

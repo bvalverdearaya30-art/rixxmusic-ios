@@ -48,6 +48,54 @@ final class AudioEngine: NSObject, ObservableObject {
     private var manuallyPaused = false
     private var orderedQueue: [Song] = []
     private var activePlaylistID: String?
+    private var didRestorePlayback = false
+    private var lastCheckpoint = Date.distantPast
+    private struct PlaybackSnapshot: Codable {
+        let songID: String
+        let position: Double
+        let queueIDs: [String]
+        let orderedIDs: [String]
+        let index: Int
+        let context: String
+        let playlistID: String?
+        let shuffle: Bool
+    }
+    private var snapshotURL: URL { store.musicDirectory.deletingLastPathComponent().appendingPathComponent("playback-state.json") }
+
+    func savePlayback() {
+        guard let song = currentSong else { return }
+        let time = currentPlayer.currentTime().seconds
+        let snapshot = PlaybackSnapshot(songID: song.id, position: time.isFinite ? max(0, time) : progress, queueIDs: queue.map(\.id), orderedIDs: orderedQueue.map(\.id), index: currentIndex, context: contextName, playlistID: activePlaylistID, shuffle: shuffle)
+        if let data = try? JSONEncoder().encode(snapshot) { try? data.write(to: snapshotURL, options: .atomic) }
+        lastCheckpoint = Date()
+    }
+
+    func restorePlaybackOnce() {
+        guard !didRestorePlayback else { return }
+        didRestorePlayback = true
+        guard currentSong == nil, let data = try? Data(contentsOf: snapshotURL), let snapshot = try? JSONDecoder().decode(PlaybackSnapshot.self, from: data), let song = store.song(withID: snapshot.songID) else { return }
+        guard let item = makeItem(for: song, fadeIn: 0, fadeOut: fadeOutDuration(for: song)) else { return }
+        setup()
+        queue = snapshot.queueIDs.compactMap { store.song(withID: $0) }
+        if !queue.contains(where: { $0.id == song.id }) { queue.insert(song, at: 0) }
+        orderedQueue = snapshot.orderedIDs.compactMap { store.song(withID: $0) }
+        if orderedQueue.isEmpty { orderedQueue = queue }
+        currentIndex = queue.indices.contains(snapshot.index) && queue[snapshot.index].id == song.id ? snapshot.index : (queue.firstIndex(where: { $0.id == song.id }) ?? 0)
+        contextName = snapshot.context
+        activePlaylistID = snapshot.playlistID
+        shuffle = snapshot.shuffle
+        currentPlayer.replaceCurrentItem(with: item)
+        currentSong = song
+        duration = song.duration
+        progress = max(0, min(snapshot.position, song.duration > 0 ? song.duration : snapshot.position))
+        currentPlayer.seek(to: cm(progress), toleranceBefore: .zero, toleranceAfter: .zero)
+        currentPlayer.pause()
+        isPlaying = false
+        manuallyPaused = true
+        observeTime(on: currentPlayer)
+        updateNowPlaying(elapsed: progress)
+        prepareNext()
+    }
 
     private var store: LibraryStore { LibraryStore.shared }
     private var settings: AppSettings { store.settings }
@@ -134,6 +182,7 @@ final class AudioEngine: NSObject, ObservableObject {
         fadingPlayer?.pause()
         isPlaying = false
         updateNowPlaying()
+        savePlayback()
     }
 
     func stop() {
@@ -143,6 +192,7 @@ final class AudioEngine: NSObject, ObservableObject {
         deckB.pause()
         isPlaying = false
         currentSong = nil
+        try? FileManager.default.removeItem(at: snapshotURL)
         orderedQueue = []
         activePlaylistID = nil
         progress = 0
@@ -206,7 +256,7 @@ final class AudioEngine: NSObject, ObservableObject {
         finishFade()
         let time = cm(max(0, min(seconds, duration)))
         currentPlayer.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
-            DispatchQueue.main.async { self?.progress = seconds }
+            DispatchQueue.main.async { self?.progress = seconds; self?.savePlayback() }
         }
         updateNowPlaying(elapsed: seconds)
     }
@@ -385,6 +435,7 @@ final class AudioEngine: NSObject, ObservableObject {
         observeTime(on: incoming)
         updateNowPlaying()
         if !canFade { prepareNext() }
+        savePlayback()
     }
 
     private func makeItem(for song: Song, fadeIn: Double, fadeOut: Double, fadeOutStart: Double? = nil) -> AVPlayerItem? {
@@ -451,6 +502,7 @@ final class AudioEngine: NSObject, ObservableObject {
                     }
                 }
             }
+            if self.isPlaying && Date().timeIntervalSince(self.lastCheckpoint) >= 0.5 { self.savePlayback() }
             let second = Int(elapsed)
             if second != self.lastNowPlayingSecond {
                 self.lastNowPlayingSecond = second

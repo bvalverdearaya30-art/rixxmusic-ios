@@ -1,6 +1,6 @@
 name: RixxMusic
 options:
-  bundleIdPrefix: com.wiwyxuper
+  bundleIdPrefix: com.rixxmusic
   deploymentTarget:
     iOS: "15.0"
   createIntermediateGroups: true
@@ -20,7 +20,7 @@ targets:
       properties:
         CFBundleDisplayName: RixxMusic
         CFBundleName: RixxMusic
-        CFBundleIdentifier: com.wiwyxuper.rixxmusic
+        CFBundleIdentifier: com.rixxmusic.app
         CFBundleShortVersionString: "1.0.10"
         CFBundleVersion: "110"
         LSRequiresIPhoneOS: true
@@ -37,6 +37,8 @@ targets:
         LSSupportsOpeningDocumentsInPlace: true
         ITSAppUsesNonExemptEncryption: false
     settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.rixxmusic.app
       configs:
         Debug:
           CODE_SIGNING_ALLOWED: NO

@@ -1,6 +1,8 @@
 import SwiftUI
 import UIKit
 import MediaPlayer
+import AVFoundation
+import AVKit
 
 struct FullPlayerView: View {
     @EnvironmentObject var player: AudioEngine
@@ -88,6 +90,10 @@ struct FullPlayerView: View {
                                 Button { showQueue = true } label: {
                                     Image(systemName: "list.bullet").frame(width: 44, height: 44)
                                 }.frame(maxWidth: .infinity).accessibilityLabel(Text(L("queue")))
+                                AirPlayRoutePickerView()
+                                    .frame(width: 44, height: 44)
+                                    .frame(maxWidth: .infinity)
+                                    .accessibilityLabel(Text("AirPlay"))
                             }.font(.system(size: 23, weight: .medium)).padding(.top, 18)
                         }
                         .padding(.horizontal, max(24, geo.size.width * 0.08)).padding(.bottom, 14)
@@ -322,6 +328,30 @@ private struct MarqueeScrollingLabel: View {
     }
 }
 
+private enum PlaybackBarStyle {
+    static let restingHeight: CGFloat = 6
+    static let activeHeight: CGFloat = 12
+    static let spring = Animation.spring(response: 0.28, dampingFraction: 0.85, blendDuration: 0.12)
+    static func track(_ active: Bool) -> Color { active ? Color.black.opacity(0.42) : Color.white.opacity(0.16) }
+    static func fill(_ active: Bool) -> Color { active ? .white : Color.white.opacity(0.55) }
+}
+
+private struct PlaybackCapsuleTrack: View {
+    let width: CGFloat
+    let fraction: CGFloat
+    let active: Bool
+    var body: some View {
+        let w = max(0, width)
+        let f = min(1, max(0, fraction))
+        ZStack(alignment: .leading) {
+            Capsule().fill(PlaybackBarStyle.track(active))
+            Capsule().fill(PlaybackBarStyle.fill(active)).frame(width: w * f)
+        }
+        .frame(width: w, height: active ? PlaybackBarStyle.activeHeight : PlaybackBarStyle.restingHeight)
+        .animation(PlaybackBarStyle.spring, value: active)
+    }
+}
+
 private struct PlaybackProgressView: View {
     @ObservedObject var clock: PlaybackClock
     let player: AudioEngine
@@ -340,39 +370,98 @@ private struct PlaybackProgressView: View {
 }
 
 private struct PlaybackVolumeView: View {
+    @State private var level: Float = 0
+    @State private var active = false
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: "speaker.fill")
-                .offset(y: -4)
-            SystemVolumeSlider()
-                .frame(height: 28)
-                .accessibilityLabel(Text(L("device_volume")))
+                .frame(width: 18, height: 28, alignment: .center)
+            ZStack {
+                SystemVolumeSlider(level: $level, active: $active).frame(height: 28)
+                GeometryReader { geo in
+                    PlaybackCapsuleTrack(width: geo.size.width, fraction: CGFloat(Double(level)), active: active)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                }
+                .allowsHitTesting(false)
+            }
+            .frame(height: 28)
+            .accessibilityLabel(Text(L("device_volume")))
             Image(systemName: "speaker.wave.3.fill")
-                .offset(y: -4)
-        }.foregroundColor(.white.opacity(0.75))
+                .frame(width: 22, height: 28, alignment: .center)
+        }
+        .foregroundColor(.white.opacity(0.75))
+    }
+}
+
+private struct AirPlayRoutePickerView: UIViewRepresentable {
+    func makeUIView(context: Context) -> AVRoutePickerView {
+        let view = AVRoutePickerView(frame: .zero)
+        view.backgroundColor = .clear
+        view.tintColor = .white
+        view.activeTintColor = .white
+        view.prioritizesVideoDevices = false
+        return view
+    }
+    func updateUIView(_ uiView: AVRoutePickerView, context: Context) {
+        uiView.tintColor = .white
+        uiView.activeTintColor = .white
     }
 }
 
 // The public iOS control adjusts the active route's system media volume and
-// follows hardware buttons. No private slider lookup or synthetic events.
+// follows hardware buttons. Its own track/thumb are transparent; our capsule
+// draws the visible state while this view keeps system touch behavior.
 private struct SystemVolumeSlider: UIViewRepresentable {
+    @Binding var level: Float
+    @Binding var active: Bool
+    func makeCoordinator() -> Coordinator { Coordinator(level: $level, active: $active) }
+
     func makeUIView(context: Context) -> MPVolumeView {
         let view = MPVolumeView(frame: .zero)
         view.showsVolumeSlider = true
         view.showsRouteButton = false
         view.tintColor = .white
-        let transparentThumb = UIGraphicsImageRenderer(size: CGSize(width: 1, height: 1)).image { _ in }
-        view.setVolumeThumbImage(transparentThumb, for: .normal)
-        view.setVolumeThumbImage(transparentThumb, for: .highlighted)
-        view.setVolumeThumbImage(transparentThumb, for: .selected)
-        view.setVolumeThumbImage(transparentThumb, for: .disabled)
+        let clearTrack = UIGraphicsImageRenderer(size: CGSize(width: 1, height: 28)).image { _ in }
+            .resizableImage(withCapInsets: .zero, resizingMode: .stretch)
+        let clearThumb = UIGraphicsImageRenderer(size: CGSize(width: 1, height: 1)).image { _ in }
+        for state in [UIControl.State.normal, .highlighted, .selected, .disabled] {
+            view.setVolumeThumbImage(clearThumb, for: state)
+            view.setMinimumVolumeSliderImage(clearTrack, for: state)
+            view.setMaximumVolumeSliderImage(clearTrack, for: state)
+        }
         view.setContentHuggingPriority(.defaultLow, for: .horizontal)
         view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let press = UILongPressGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handlePress(_:)))
+        press.minimumPressDuration = 0
+        press.allowableMovement = .greatestFiniteMagnitude
+        press.cancelsTouchesInView = false
+        press.delegate = context.coordinator
+        view.addGestureRecognizer(press)
+        context.coordinator.startObservingVolume()
         return view
     }
+    func updateUIView(_ uiView: MPVolumeView, context: Context) { uiView.tintColor = .white }
+    static func dismantleUIView(_ uiView: MPVolumeView, coordinator: Coordinator) { coordinator.stopObservingVolume() }
 
-    func updateUIView(_ uiView: MPVolumeView, context: Context) {
-        uiView.tintColor = .white
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        @Binding var level: Float
+        @Binding var active: Bool
+        private var observation: NSKeyValueObservation?
+        init(level: Binding<Float>, active: Binding<Bool>) { _level = level; _active = active }
+        func startObservingVolume() {
+            observation = AVAudioSession.sharedInstance().observe(\.outputVolume, options: [.initial, .new]) { [weak self] session, _ in
+                DispatchQueue.main.async { self?.level = session.outputVolume }
+            }
+        }
+        func stopObservingVolume() { observation?.invalidate(); observation = nil }
+        @objc func handlePress(_ recognizer: UILongPressGestureRecognizer) {
+            switch recognizer.state {
+            case .began, .changed: active = true
+            case .ended, .cancelled, .failed: active = false
+            @unknown default: active = false
+            }
+        }
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool { true }
     }
 }
 
@@ -515,16 +604,13 @@ private struct PlayerTrackSlider: View {
         GeometryReader { geo in
             let width = max(1, geo.size.width)
             let fraction = min(1, max(0, value / max(maximum, 0.001)))
-            ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(0.23)).frame(height: 6)
-                Capsule().fill(Color.white).frame(width: width * CGFloat(fraction), height: 6)
-            }
-            .frame(maxHeight: .infinity)
-            .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0).onChanged { gesture in
-                if !editing { editing = true; onEditingChanged(true) }
-                value = Double(min(1, max(0, gesture.location.x / width))) * maximum
-            }.onEnded { _ in editing = false; onEditingChanged(false) })
+            PlaybackCapsuleTrack(width: width, fraction: CGFloat(fraction), active: editing)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0).onChanged { gesture in
+                    if !editing { editing = true; onEditingChanged(true) }
+                    value = Double(min(1, max(0, gesture.location.x / width))) * maximum
+                }.onEnded { _ in editing = false; onEditingChanged(false) })
         }
         .frame(height: 28)
         .accessibilityElement()

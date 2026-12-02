@@ -2,6 +2,7 @@ import Foundation
 import AVFoundation
 import MediaPlayer
 import SwiftUI
+import Combine
 
 func cm(_ seconds: Double) -> CMTime { CMTime(seconds: max(0, seconds), preferredTimescale: 1000) }
 
@@ -41,6 +42,7 @@ final class AudioEngine: NSObject, ObservableObject {
     private var lastNowPlayingSecond = -1
     private var nowPlayingArtworkID: String?
     private var nowPlayingArtwork: MPMediaItemArtwork?
+    private var favoriteObservation: AnyCancellable?
 
     private var store: LibraryStore { LibraryStore.shared }
     private var settings: AppSettings { store.settings }
@@ -56,6 +58,11 @@ final class AudioEngine: NSObject, ObservableObject {
         deckA.volume = volume
         deckB.volume = volume
         configureRemoteCommands()
+        favoriteObservation = store.$library
+            .map(\.favoriteIDs)
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.syncFavoriteCommand() }
         observeEnd(on: deckA)
         observeEnd(on: deckB)
     }
@@ -108,6 +115,7 @@ final class AudioEngine: NSObject, ObservableObject {
         progress = 0
         duration = 0
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        syncFavoriteCommand()
     }
 
     func next(auto: Bool = false) {
@@ -373,6 +381,24 @@ final class AudioEngine: NSObject, ObservableObject {
             self?.seek(to: event.positionTime)
             return .success
         }
+        // iOS only exposes the system feedback glyph; cannot force star or left placement.
+        center.likeCommand.isEnabled = currentSong != nil
+        center.likeCommand.localizedTitle = L("favorites")
+        center.likeCommand.localizedShortTitle = L("favorites")
+        center.likeCommand.addTarget { [weak self] _ in
+            guard let self, let song = self.currentSong else { return .noActionableNowPlayingItem }
+            self.store.toggleFavorite(song.id)
+            self.syncFavoriteCommand()
+            return .success
+        }
+        syncFavoriteCommand()
+    }
+
+    private func syncFavoriteCommand() {
+        let command = MPRemoteCommandCenter.shared().likeCommand
+        let active = currentSong.map { store.isFavorite($0.id) } ?? false
+        command.isEnabled = currentSong != nil
+        if command.isActive != active { command.isActive = active }
     }
 
     private func updateNowPlaying(elapsed: Double? = nil) {
@@ -393,6 +419,7 @@ final class AudioEngine: NSObject, ObservableObject {
         }
         if let artwork = nowPlayingArtwork { info[MPMediaItemPropertyArtwork] = artwork }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        syncFavoriteCommand()
     }
 
     func refreshSettings() {

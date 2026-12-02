@@ -49,6 +49,7 @@
 "album_artwork" = "Portada del álbum";
 "choose_photo" = "Elegir de Fotos";
 "choose_file" = "Elegir de Archivos";
+"edit_album_artwork" = "Editar portada del álbum";
 "save" = "Guardar";
 "cancel" = "Cancelar";
 "delete" = "Eliminar";

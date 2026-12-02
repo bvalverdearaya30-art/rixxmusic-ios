@@ -350,7 +350,7 @@ struct AlbumLibraryView: View {
                     AlbumDetailView(album: album)
                 } label: {
                     HStack(spacing: 12) {
-                        ArtworkView(album.songs.first?.artworkData).frame(width: 56, height: 56)
+                        ArtworkView(store.albumArtwork(for: album)).frame(width: 56, height: 56)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(album.title).font(.body.weight(.medium)).lineLimit(1)
                             Text(album.artist).font(.caption).foregroundColor(.secondary).lineLimit(1)
@@ -378,8 +378,11 @@ struct AlbumLibraryView: View {
 }
 
 struct AlbumDetailView: View {
+    @EnvironmentObject private var store: LibraryStore
     @EnvironmentObject private var player: AudioEngine
     @State private var playlistRequest: PlaylistAddRequest?
+    @State private var showingCoverEditor = false
+    @State private var draftArtwork: Data?
     let album: AlbumGroup
 
     private var songs: [Song] { album.songs }
@@ -387,9 +390,9 @@ struct AlbumDetailView: View {
     var body: some View {
         List {
             CollectionDetailHeader(
-                artworkData: songs.first(where: { $0.artworkData != nil })?.artworkData,
+                artworkData: store.albumArtwork(for: album),
                 title: album.title,
-                subtitle: album.artist,
+                subtitle: AlbumOrganizer.primaryArtist(in: songs.first?.displayArtist ?? album.artist),
                 isDisabled: songs.isEmpty,
                 isAddDisabled: songs.isEmpty,
                 onShuffle: shuffle,
@@ -406,8 +409,27 @@ struct AlbumDetailView: View {
         .listStyle(.plain)
         .navigationTitle(album.title)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button {
+                    draftArtwork = store.albumArtwork(for: album)
+                    showingCoverEditor = true
+                } label: {
+                    Image(systemName: "photo")
+                }
+                .accessibilityLabel(Text(L("edit_album_artwork")))
+            }
+        }
         .sheet(item: $playlistRequest) { request in
             PlaylistPickerView(songIDs: request.songIDs)
+        }
+        .sheet(isPresented: $showingCoverEditor) {
+            CoverEditorView(data: $draftArtwork, title: L("edit_album_artwork")) {
+                if let artwork = draftArtwork {
+                    store.setAlbumArtwork(id: album.id, artwork: artwork)
+                }
+                showingCoverEditor = false
+            }
         }
     }
 

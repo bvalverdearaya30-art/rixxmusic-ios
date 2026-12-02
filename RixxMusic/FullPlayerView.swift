@@ -28,7 +28,7 @@ struct FullPlayerView: View {
                             }
                             .accessibilityLabel(Text("Cerrar reproductor"))
                             .simultaneousGesture(dismissDrag)
-                            let side = max(100, min(geo.size.width * 0.80, geo.size.height * 0.43))
+                            let side = max(100, min(geo.size.width * 0.86, geo.size.height * 0.43))
                             ArtworkView(song.artworkData, cornerRadius: 16)
                                 .frame(width: side, height: side)
                                 .shadow(color: .black.opacity(0.28), radius: 20, y: 10)

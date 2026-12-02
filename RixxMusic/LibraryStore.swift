@@ -742,6 +742,18 @@ final class LibraryStore: ObservableObject {
         return groups
     }
 
+    func albumArtwork(for album: AlbumGroup) -> Data? {
+        library.albumArtworkOverrides?[album.id] ??
+            album.songs.first(where: { $0.artworkData != nil })?.artworkData
+    }
+
+    func setAlbumArtwork(id: String, artwork: Data) {
+        var overrides = library.albumArtworkOverrides ?? [:]
+        overrides[id] = artwork
+        library.albumArtworkOverrides = overrides
+        save()
+    }
+
     func albumGroup(containing songID: String) -> AlbumGroup? {
         guard let song = song(withID: songID) else { return nil }
         return AlbumOrganizer.group(containing: song, in: albumGroups())

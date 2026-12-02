@@ -439,6 +439,7 @@ struct CoverEditorView: View {
     let onSave: () -> Void
     @State private var showingPhotos = false
     @State private var showingFiles = false
+    @State private var importError: String?
 
     var body: some View {
         NavigationView {
@@ -459,11 +460,29 @@ struct CoverEditorView: View {
             }
             .sheet(isPresented: $showingPhotos) { PhotoPicker(imageData: $data) }
             .fileImporter(isPresented: $showingFiles, allowedContentTypes: [.image], allowsMultipleSelection: false) { result in
-                if case .success(let urls) = result, let url = urls.first {
+                switch result {
+                case .success(let urls):
+                    guard let url = urls.first else { return }
                     let scoped = url.startAccessingSecurityScopedResource()
-                    data = try? Data(contentsOf: url)
-                    if scoped { url.stopAccessingSecurityScopedResource() }
+                    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                    do {
+                        data = try Data(contentsOf: url)
+                    } catch {
+                        importError = error.localizedDescription
+                    }
+                case .failure(let error):
+                    if (error as? CocoaError)?.code != .userCancelled {
+                        importError = error.localizedDescription
+                    }
                 }
+            }
+            .alert(L("choose_file"), isPresented: Binding(
+                get: { importError != nil },
+                set: { if !$0 { importError = nil } }
+            )) {
+                Button(L("done"), role: .cancel) { importError = nil }
+            } message: {
+                Text(importError ?? "")
             }
         }
     }

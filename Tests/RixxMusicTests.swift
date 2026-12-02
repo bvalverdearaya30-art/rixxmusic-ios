@@ -51,6 +51,29 @@ final class RixxMusicTests: XCTestCase {
         ])
     }
 
+    func testAlbumPrimaryArtistOmitsCollaborators() {
+        XCTAssertEqual(AlbumOrganizer.primaryArtist(in: "Artista principal feat. Invitado"), "Artista principal")
+        XCTAssertEqual(AlbumOrganizer.primaryArtist(in: "Artista principal, colaborador"), "Artista principal")
+        XCTAssertEqual(AlbumOrganizer.primaryArtist(in: "Artista único"), "Artista único")
+    }
+
+    func testAlbumArtworkOverridePersistsWithoutChangingSongArtwork() throws {
+        let artwork = Data([0x89, 0x50, 0x4e, 0x47])
+        var library = LibraryData()
+        let song = makeSong()
+        library.songs = [song]
+        library.albumArtworkOverrides = ["álbum": artwork]
+
+        let encoded = try JSONEncoder().encode(library)
+        let decoded = try JSONDecoder().decode(LibraryData.self, from: encoded)
+        XCTAssertEqual(decoded.albumArtworkOverrides?["álbum"], artwork)
+        XCTAssertEqual(decoded.songs.first?.artworkData, song.artworkData)
+
+        let legacy = Data(#"{"songs":[],"playlists":[],"favoriteIDs":[]}"#.utf8)
+        let migrated = try JSONDecoder().decode(LibraryData.self, from: legacy)
+        XCTAssertNil(migrated.albumArtworkOverrides)
+    }
+
     func testID3WriterPreservesAudioAndWritesFrames() throws {
         let dir = try tempDirectory()
         let url = dir.appendingPathComponent("song.mp3")

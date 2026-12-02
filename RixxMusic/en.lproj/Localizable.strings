@@ -49,6 +49,7 @@
 "album_artwork" = "Album artwork";
 "choose_photo" = "Choose from Photos";
 "choose_file" = "Choose from Files";
+"edit_album_artwork" = "Edit Album Artwork";
 "save" = "Save";
 "cancel" = "Cancel";
 "delete" = "Delete";

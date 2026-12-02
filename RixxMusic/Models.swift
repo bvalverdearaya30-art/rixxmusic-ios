@@ -134,6 +134,15 @@ enum AlbumOrganizer {
         return groups.first { group in group.songs.contains { $0.id == song.id } }
     }
 
+    static func primaryArtist(in value: String) -> String {
+        let separators = [",", ";", " & ", " and ", " feat. ", " feat ", " ft. ", " ft ", " featuring ", " with ", " x "]
+        let firstSeparator = separators
+            .compactMap { value.range(of: $0, options: .caseInsensitive) }
+            .min { $0.lowerBound < $1.lowerBound }
+        guard let firstSeparator else { return value.trimmingCharacters(in: .whitespacesAndNewlines) }
+        return String(value[..<firstSeparator.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     static func playbackOrder(startingAt song: Song, in albumSongs: [Song], shuffled: Bool) -> [Song] {
         guard albumSongs.contains(where: { $0.id == song.id }) else { return albumSongs }
         guard shuffled else { return albumSongs }
@@ -208,6 +217,7 @@ struct LibraryData: Codable {
     var songs: [Song] = []
     var playlists: [Playlist] = []
     var favoriteIDs: [String] = []
+    var albumArtworkOverrides: [String: Data]? = nil
 }
 
 enum ThemeMode: String, Codable, CaseIterable, Identifiable {

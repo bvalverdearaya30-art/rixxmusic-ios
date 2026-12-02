@@ -135,17 +135,6 @@ struct PlaylistDetailView: View {
                     .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
                     .listRowSeparator(.hidden)
 
-                    if showingSearch {
-                        HStack {
-                            Image(systemName: "magnifyingglass").foregroundColor(.accentColor)
-                            TextField(L("search_songs"), text: $query).focused($searchFocused)
-                            if !query.isEmpty {
-                                Button { query = "" } label: {
-                                    Image(systemName: "xmark.circle.fill")
-                                }.buttonStyle(.borderless)
-                            }
-                        }
-                    }
                     if visibleSongs.isEmpty && !songs.isEmpty && !query.isEmpty {
                         Text(L("no_results")).foregroundColor(.secondary)
                     }
@@ -216,6 +205,31 @@ struct PlaylistDetailView: View {
                 }
                 .listStyle(.plain)
                 .environment(\.editMode, $editMode)
+                .safeAreaInset(edge: .top) {
+                    if showingSearch {
+                        HStack {
+                            Image(systemName: "magnifyingglass").foregroundColor(.accentColor)
+                            TextField(L("search_songs"), text: $query).focused($searchFocused)
+                                .submitLabel(.search)
+                            if !query.isEmpty {
+                                Button { query = "" } label: {
+                                    Image(systemName: "xmark.circle.fill")
+                                }.buttonStyle(.borderless)
+                            }
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .background(.bar)
+                    }
+                }
+                .onChange(of: showingSearch) { value in
+                    if value {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { searchFocused = true }
+                    } else {
+                        query = ""
+                        searchFocused = false
+                    }
+                }
                 .confirmationDialog(L("add_to_playlist"), isPresented: $showingAddOptions, titleVisibility: .visible) {
                     Button(L("add_songs_from_library")) { editor = .songs }
                     Button(L("add_songs_from_files")) { editor = .files }
@@ -233,7 +247,6 @@ struct PlaylistDetailView: View {
                     ToolbarItem(placement: .navigationBarTrailing) {
                         Button {
                             showingSearch.toggle()
-                            if showingSearch { searchFocused = true } else { query = ""; searchFocused = false }
                         } label: {
                             Image(systemName: showingSearch ? "xmark" : "magnifyingglass").foregroundColor(.accentColor)
                         }

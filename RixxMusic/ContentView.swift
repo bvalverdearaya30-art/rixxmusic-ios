@@ -332,16 +332,6 @@ struct AlbumLibraryView: View {
 
     var body: some View {
         List {
-            if showingSearch {
-                HStack {
-                    Image(systemName: "magnifyingglass").foregroundColor(.accentColor)
-                    TextField(L("search_albums"), text: $query).focused($searchFocused)
-                    if !query.isEmpty {
-                        Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
-                            .buttonStyle(.borderless)
-                    }
-                }
-            }
             if albums.isEmpty {
                 Text(L(query.isEmpty ? "no_songs" : "no_results")).foregroundColor(.secondary)
             }
@@ -361,13 +351,36 @@ struct AlbumLibraryView: View {
                 }
             }
         }
+        .safeAreaInset(edge: .top) {
+            if showingSearch {
+                HStack {
+                    Image(systemName: "magnifyingglass").foregroundColor(.accentColor)
+                    TextField(L("search_albums"), text: $query).focused($searchFocused)
+                        .submitLabel(.search)
+                    if !query.isEmpty {
+                        Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
+                            .buttonStyle(.borderless)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .background(.bar)
+            }
+        }
+        .onChange(of: showingSearch) { value in
+            if value {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { searchFocused = true }
+            } else {
+                query = ""
+                searchFocused = false
+            }
+        }
         .navigationTitle(L("albums"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 Button {
                     showingSearch.toggle()
-                    if showingSearch { searchFocused = true } else { query = ""; searchFocused = false }
                 } label: {
                     Image(systemName: showingSearch ? "xmark" : "magnifyingglass").foregroundColor(.accentColor)
                 }
@@ -492,13 +505,6 @@ struct SongListView: View {
     var body: some View {
         let visibleSongs = filteredSongs
         List {
-            if showingSearch {
-                HStack {
-                    Image(systemName: "magnifyingglass").foregroundColor(.accentColor)
-                    TextField(L("search_songs"), text: $query).focused($searchFocused)
-                    if !query.isEmpty { Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.borderless) }
-                }
-            }
             if selecting {
                 Section {
                     Button(L("select_all_songs")) { selectedIDs = Set(songs.map(\.id)) }
@@ -547,6 +553,27 @@ struct SongListView: View {
                 }
             }
         }
+        .safeAreaInset(edge: .top) {
+            if showingSearch {
+                HStack {
+                    Image(systemName: "magnifyingglass").foregroundColor(.accentColor)
+                    TextField(L("search_songs"), text: $query).focused($searchFocused)
+                        .submitLabel(.search)
+                    if !query.isEmpty { Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.borderless) }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .background(.bar)
+            }
+        }
+        .onChange(of: showingSearch) { value in
+            if value {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { searchFocused = true }
+            } else {
+                query = ""
+                searchFocused = false
+            }
+        }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -563,7 +590,6 @@ struct SongListView: View {
                 }
                 Button {
                     showingSearch.toggle()
-                    if showingSearch { searchFocused = true } else { query = ""; searchFocused = false }
                 } label: { Image(systemName: showingSearch ? "xmark" : "magnifyingglass").foregroundColor(.accentColor) }
                 .accessibilityLabel(Text(L("search_songs")))
             }
@@ -603,18 +629,32 @@ struct GroupedListView: View {
 
     var body: some View {
         List {
-            if showingSearch {
-                HStack {
-                    Image(systemName: "magnifyingglass").foregroundColor(.accentColor)
-                    TextField(L(isAlbums ? "search_albums" : "search"), text: $query).focused($searchFocused)
-                    if !query.isEmpty { Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.borderless) }
-                }
-            }
             if filteredGroups.isEmpty { Text(L("no_results")).foregroundColor(.secondary) }
             ForEach(filteredGroups, id: \.0) { group in
                 Section(header: Text(group.0).font(.headline)) {
                     ForEach(group.1) { song in SongRow(song: song, context: group.1) }
                 }
+            }
+        }
+        .safeAreaInset(edge: .top) {
+            if showingSearch {
+                HStack {
+                    Image(systemName: "magnifyingglass").foregroundColor(.accentColor)
+                    TextField(L(isAlbums ? "search_albums" : "search"), text: $query).focused($searchFocused)
+                        .submitLabel(.search)
+                    if !query.isEmpty { Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.borderless) }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .background(.bar)
+            }
+        }
+        .onChange(of: showingSearch) { value in
+            if value {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { searchFocused = true }
+            } else {
+                query = ""
+                searchFocused = false
             }
         }
         .navigationTitle(title)
@@ -623,7 +663,6 @@ struct GroupedListView: View {
             ToolbarItem(placement: .navigationBarTrailing) {
                 Button {
                     showingSearch.toggle()
-                    if showingSearch { searchFocused = true } else { query = ""; searchFocused = false }
                 } label: { Image(systemName: showingSearch ? "xmark" : "magnifyingglass").foregroundColor(.accentColor) }
                 .accessibilityLabel(Text(L(isAlbums ? "search_albums" : "search")))
             }

@@ -332,7 +332,7 @@ private enum PlaybackBarStyle {
     static let restingHeight: CGFloat = 6
     static let activeHeight: CGFloat = 12
     static let spring = Animation.spring(response: 0.28, dampingFraction: 0.85, blendDuration: 0.12)
-    static func track(_ active: Bool) -> Color { active ? Color.black.opacity(0.42) : Color.white.opacity(0.16) }
+    static func track(_ active: Bool) -> Color { Color.white.opacity(0.16) }
     static func fill(_ active: Bool) -> Color { active ? .white : Color.white.opacity(0.55) }
 }
 

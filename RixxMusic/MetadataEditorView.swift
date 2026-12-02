@@ -175,29 +175,10 @@ struct MetadataEditorView: View {
         sourceSong = refreshed
         detectedMetadata = MP3Tags.read(refreshed.fileURL(store.musicDirectory)).text
 
-        var albumFailures: [String] = []
-        var albumSourceWarnings: [String] = []
-        if applyToAlbum {
-            let art = albumCover ?? cover
-            let originalAlbum = song.album
-            for other in store.library.songs where other.album == originalAlbum && other.id != song.id {
-                var copy = other
-                copy.artworkData = art
-                do {
-                    let albumResult = try store.update(song: copy)
-                    if let error = albumResult.sourceWriteError {
-                        albumSourceWarnings.append("\(other.displayTitle): \(error.localizedDescription)")
-                    }
-                } catch {
-                    albumFailures.append("\(other.displayTitle): \(error.localizedDescription)")
-                }
-            }
-        }
-
         if player.currentSong?.id == song.id {
             player.currentSong = store.song(withID: song.id) ?? refreshed
         }
-        dismissAfterMessage = result.sourceWriteError == nil && albumFailures.isEmpty
+        dismissAfterMessage = result.sourceWriteError == nil
         if let sourceWriteError = result.sourceWriteError {
             showOriginalRelinkButton = true
             message = "\(L("metadata_saved_local_only"))\n\(sourceWriteError.localizedDescription)"
@@ -205,13 +186,6 @@ struct MetadataEditorView: View {
             message = "Metadatos guardados en el archivo MP3 original y en la biblioteca. La calidad del audio no cambia"
         } else {
             message = L("metadata_saved_managed_file")
-        }
-        if !albumSourceWarnings.isEmpty {
-            message += "\n\n\(L("metadata_album_source_partial_failure"))\n\(albumSourceWarnings.joined(separator: "\n"))"
-        }
-        if !albumFailures.isEmpty {
-            dismissAfterMessage = false
-            message += "\n\n\(L("metadata_album_partial_failure"))\n\(albumFailures.joined(separator: "\n"))"
         }
     }
 

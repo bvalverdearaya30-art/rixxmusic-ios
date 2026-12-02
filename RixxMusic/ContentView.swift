@@ -52,16 +52,20 @@ struct ContentView: View {
     @EnvironmentObject var store: LibraryStore
     @EnvironmentObject var player: AudioEngine
     @State private var selectedTab: RootTab = .playlists
+    @State private var tabResetIDs: [RootTab: Int] = [:]
 
     var body: some View {
-        TabView(selection: $selectedTab) {
+        TabView(selection: tabSelection) {
             tabContent(for: .playlists)
+                .id(tabResetIDs[.playlists, default: 0])
                 .tabItem { Label(RootTab.playlists.title, systemImage: RootTab.playlists.icon) }
                 .tag(RootTab.playlists)
             tabContent(for: .favorites)
+                .id(tabResetIDs[.favorites, default: 0])
                 .tabItem { Label(RootTab.favorites.title, systemImage: RootTab.favorites.icon) }
                 .tag(RootTab.favorites)
             tabContent(for: .library)
+                .id(tabResetIDs[.library, default: 0])
                 .tabItem {
                     Label {
                         Text(RootTab.library.title)
@@ -71,18 +75,34 @@ struct ContentView: View {
                 }
                 .tag(RootTab.library)
             tabContent(for: .albums)
+                .id(tabResetIDs[.albums, default: 0])
                 .tabItem { Label(RootTab.albums.title, systemImage: RootTab.albums.icon) }
                 .tag(RootTab.albums)
             tabContent(for: .search)
+                .id(tabResetIDs[.search, default: 0])
                 .tabItem { Label(RootTab.search.title, systemImage: RootTab.search.icon) }
                 .tag(RootTab.search)
             tabContent(for: .settings)
+                .id(tabResetIDs[.settings, default: 0])
                 .tabItem { Label(RootTab.settings.title, systemImage: RootTab.settings.icon) }
                 .tag(RootTab.settings)
         }
         .fullScreenCover(isPresented: $player.showFullPlayer) { FullPlayerView() }
         .preferredColorScheme(colorScheme)
         .background(Color.clear)
+    }
+
+    private var tabSelection: Binding<RootTab> {
+        Binding(
+            get: { selectedTab },
+            set: { tab in
+                if selectedTab == tab {
+                    tabResetIDs[tab, default: 0] += 1
+                } else {
+                    selectedTab = tab
+                }
+            }
+        )
     }
 
     @ViewBuilder

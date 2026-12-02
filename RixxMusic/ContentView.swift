@@ -107,10 +107,9 @@ struct ContentView: View {
 
     @ViewBuilder
     private func tabContent(for tab: RootTab) -> some View {
-        // Keep the mini player outside each navigation stack, so pushing a
-        // related album cannot hide it. Avoid the system accessory's capsule
-        // sizing: use the same standalone Liquid Glass card as the album sheet.
-        VStack(spacing: 0) {
+        // Reserve scroll space without creating an opaque footer behind the glass.
+        // A single outer container keeps the player present at every navigation depth.
+        ZStack {
             Group {
                 switch tab {
                 case .playlists:
@@ -127,16 +126,16 @@ struct ContentView: View {
                     RootScreen(title: L("settings")) { SettingsView() }
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             if player.currentSong != nil {
                 MiniPlayer()
                     .frame(maxWidth: .infinity)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 4)
-                    .layoutPriority(1)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var colorScheme: ColorScheme? {

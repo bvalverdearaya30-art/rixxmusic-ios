@@ -89,7 +89,9 @@ final class LibraryStore: ObservableObject {
     private var albumGroupsCache: [AlbumGroup]?
     private var updatingReferencesOnly = false
     private let libraryWriteQueue = DispatchQueue(label: "com.rixxmusic.library.persistence", qos: .utility)
+    private let settingsWriteQueue = DispatchQueue(label: "com.rixxmusic.settings.persistence", qos: .utility)
     private var pendingFavoriteSave: DispatchWorkItem?
+    private var pendingSettingsSave: DispatchWorkItem?
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
 
@@ -160,7 +162,7 @@ final class LibraryStore: ObservableObject {
         pendingFavoriteSave?.cancel()
         pendingFavoriteSave = nil
         let snapshot = library
-        libraryWriteQueue.sync { writeLibrary(snapshot) }
+        libraryWriteQueue.async { [self] in writeLibrary(snapshot) }
         saveSettings()
     }
 
@@ -187,8 +189,20 @@ final class LibraryStore: ObservableObject {
     }
 
     private func saveSettings() {
-        if let data = try? JSONEncoder().encode(settings) { try? data.write(to: settingsURL, options: .atomic) }
-        UserDefaults.standard.set(settings.language.rawValue, forKey: "petal.language")
+        let snapshot = settings
+        let settingsURL = settingsURL
+        let language = snapshot.language.rawValue
+        let accent = snapshot.accentColorID
+        UserDefaults.standard.set(language, forKey: "petal.language")
+        UserDefaults.standard.set(accent, forKey: "petal.accentColorID")
+        pendingSettingsSave?.cancel()
+        let work = DispatchWorkItem { [encoder] in
+            if let data = try? encoder.encode(snapshot) {
+                try? data.write(to: settingsURL, options: .atomic)
+            }
+        }
+        pendingSettingsSave = work
+        settingsWriteQueue.async(execute: work)
     }
 
     // MARK: - importaciÃ³n
@@ -766,7 +780,6 @@ final class LibraryStore: ObservableObject {
         sortedCache = nil
         sortedSubsetCache = nil
         albumGroupsCache = nil
-        UserDefaults.standard.set(settings.accentColorID, forKey: "petal.accentColorID")
         saveSettings()
     }
 

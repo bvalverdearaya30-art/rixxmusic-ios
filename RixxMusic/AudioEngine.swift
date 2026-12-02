@@ -2,6 +2,7 @@ import Foundation
 import AVFoundation
 import MediaPlayer
 import SwiftUI
+import Combine
 
 func cm(_ seconds: Double) -> CMTime { CMTime(seconds: max(0, seconds), preferredTimescale: 1000) }
 
@@ -41,6 +42,7 @@ final class AudioEngine: NSObject, ObservableObject {
     private var lastNowPlayingSecond = -1
     private var nowPlayingArtworkID: String?
     private var nowPlayingArtwork: MPMediaItemArtwork?
+    private var favoriteObserver: AnyCancellable?
 
     private var store: LibraryStore { LibraryStore.shared }
     private var settings: AppSettings { store.settings }
@@ -56,6 +58,12 @@ final class AudioEngine: NSObject, ObservableObject {
         deckA.volume = volume
         deckB.volume = volume
         configureRemoteCommands()
+        favoriteObserver = store.$library
+            .map(\.favoriteIDs)
+            .removeDuplicates()
+            .sink { [weak self] _ in
+                DispatchQueue.main.async { [weak self] in self?.updateNowPlaying() }
+            }
         observeEnd(on: deckA)
         observeEnd(on: deckB)
     }
@@ -368,6 +376,16 @@ final class AudioEngine: NSObject, ObservableObject {
             if event?.type == .beginSeeking { self?.seek(to: (self?.progress ?? 0) - 15) }
             return .success
         }
+        center.bookmarkCommand.isEnabled = true
+        center.bookmarkCommand.addTarget { [weak self] _ in
+            guard let self = self, let songID = self.currentSong?.id else { return .commandFailed }
+            if Thread.isMainThread {
+                self.toggleFavorite(songID: songID)
+            } else {
+                DispatchQueue.main.async { [weak self] in self?.toggleFavorite(songID: songID) }
+            }
+            return .success
+        }
         center.changePlaybackPositionCommand.addTarget { [weak self] event in
             guard let event = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
             self?.seek(to: event.positionTime)
@@ -375,8 +393,17 @@ final class AudioEngine: NSObject, ObservableObject {
         }
     }
 
+    private func toggleFavorite(songID: String) {
+        store.toggleFavorite(songID)
+        updateNowPlaying()
+    }
+
     private func updateNowPlaying(elapsed: Double? = nil) {
         guard let song = currentSong else { return }
+        let bookmarkCommand = MPRemoteCommandCenter.shared().bookmarkCommand
+        let isFavorite = store.isFavorite(song.id)
+        bookmarkCommand.isActive = isFavorite
+        bookmarkCommand.localizedTitle = L("favorites")
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: song.displayTitle,
             MPMediaItemPropertyArtist: song.displayArtist,

@@ -1,5 +1,7 @@
 import SwiftUI
 import UIKit
+import AVFoundation
+import AVKit
 import MediaPlayer
 
 struct FullPlayerView: View {
@@ -88,6 +90,10 @@ struct FullPlayerView: View {
                                 Button { showQueue = true } label: {
                                     Image(systemName: "list.bullet").frame(width: 44, height: 44)
                                 }.frame(maxWidth: .infinity).accessibilityLabel(Text(L("queue")))
+                                AirPlayRoutePicker()
+                                    .frame(width: 44, height: 44)
+                                    .frame(maxWidth: .infinity)
+                                    .accessibilityLabel(Text("AirPlay"))
                             }.font(.system(size: 23, weight: .medium)).padding(.top, 18)
                         }
                         .padding(.horizontal, max(24, geo.size.width * 0.08)).padding(.bottom, 14)
@@ -340,21 +346,43 @@ private struct PlaybackProgressView: View {
 }
 
 private struct PlaybackVolumeView: View {
+    @StateObject private var volumeState = SystemVolumeState()
+    @State private var editing = false
+
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: "speaker.fill")
-                .offset(y: -4)
-            SystemVolumeSlider()
                 .frame(height: 28)
+            ZStack {
+                SystemVolumeSlider()
+                AnimatedPlayerTrack(fraction: CGFloat(volumeState.volume), editing: editing)
+            }
+            .frame(height: 28)
+            .contentShape(Rectangle())
+            .simultaneousGesture(DragGesture(minimumDistance: 0)
+                .onChanged { _ in editing = true }
+                .onEnded { _ in editing = false })
                 .accessibilityLabel(Text(L("device_volume")))
             Image(systemName: "speaker.wave.3.fill")
-                .offset(y: -4)
+                .frame(height: 28)
         }.foregroundColor(.white.opacity(0.75))
     }
 }
 
-// The public iOS control adjusts the active route's system media volume and
-// follows hardware buttons. No private slider lookup or synthetic events.
+private final class SystemVolumeState: ObservableObject {
+    @Published var volume: CGFloat
+    private var observation: NSKeyValueObservation?
+
+    init() {
+        let session = AVAudioSession.sharedInstance()
+        volume = CGFloat(session.outputVolume)
+        observation = session.observe(\.outputVolume, options: [.initial, .new]) { [weak self] session, _ in
+            let value = CGFloat(session.outputVolume)
+            DispatchQueue.main.async { self?.volume = value }
+        }
+    }
+}
+
 private struct SystemVolumeSlider: UIViewRepresentable {
     func makeUIView(context: Context) -> MPVolumeView {
         let view = MPVolumeView(frame: .zero)
@@ -373,6 +401,22 @@ private struct SystemVolumeSlider: UIViewRepresentable {
 
     func updateUIView(_ uiView: MPVolumeView, context: Context) {
         uiView.tintColor = .white
+    }
+}
+
+private struct AirPlayRoutePicker: UIViewRepresentable {
+    func makeUIView(context: Context) -> AVRoutePickerView {
+        let view = AVRoutePickerView(frame: .zero)
+        view.tintColor = .white
+        view.activeTintColor = .white
+        view.prioritizesVideoDevices = false
+        view.backgroundColor = .clear
+        return view
+    }
+
+    func updateUIView(_ uiView: AVRoutePickerView, context: Context) {
+        uiView.tintColor = .white
+        uiView.activeTintColor = .white
     }
 }
 
@@ -516,8 +560,7 @@ private struct PlayerTrackSlider: View {
             let width = max(1, geo.size.width)
             let fraction = min(1, max(0, value / max(maximum, 0.001)))
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(0.23)).frame(height: 6)
-                Capsule().fill(Color.white).frame(width: width * CGFloat(fraction), height: 6)
+                AnimatedPlayerTrack(fraction: CGFloat(fraction), editing: editing)
             }
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())
@@ -539,5 +582,27 @@ private struct PlayerTrackSlider: View {
             }
             onEditingChanged(false)
         }
+    }
+}
+
+private struct AnimatedPlayerTrack: View {
+    let fraction: CGFloat
+    let editing: Bool
+
+    var body: some View {
+        GeometryReader { geometry in
+            let height: CGFloat = editing ? 12 : 4
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(editing ? Color.gray.opacity(0.42) : Color.white.opacity(0.14))
+                    .frame(height: height)
+                Capsule()
+                    .fill(Color.white.opacity(editing ? 1 : 0.72))
+                    .frame(width: geometry.size.width * min(1, max(0, fraction)), height: height)
+            }
+            .frame(maxHeight: .infinity)
+        }
+        .animation(.spring(response: 0.28, dampingFraction: 0.78), value: editing)
+        .allowsHitTesting(false)
     }
 }

@@ -107,6 +107,10 @@
 "remove" = "Quitar";
 "off" = "Desactivado";
 "all" = "Todo";
+"albums_by_artist" = "Álbumes del artista";
+"more_by_artist" = "Más de este artista";
+"more_songs_by_artist" = "Más canciones de este artista";
+"appears_in" = "Aparece en";
 "one" = "Una";
 "edited_note" = "Metadatos guardados en el archivo MP3 original y en la biblioteca. La calidad del audio no cambia.";
 "metadata_save_failed" = "No se pudieron guardar y verificar los metadatos.";

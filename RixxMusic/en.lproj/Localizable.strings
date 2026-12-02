@@ -107,6 +107,10 @@
 "remove" = "Remove";
 "off" = "Off";
 "all" = "All";
+"albums_by_artist" = "Albums by this artist";
+"more_by_artist" = "More by this artist";
+"more_songs_by_artist" = "More songs by this artist";
+"appears_in" = "Appears on";
 "one" = "One";
 "edited_note" = "Metadata saved to the original MP3 and the app library. Audio quality is unchanged.";
 "metadata_save_failed" = "Metadata could not be saved and verified.";

@@ -90,6 +90,161 @@ struct AlbumGroup: Identifiable {
     let songs: [Song]
 }
 
+enum SongArtistCredits {
+    private static let separator = try! NSRegularExpression(
+        pattern: #"\s+(?:feat(?:uring)?\.?|ft\.?|with|and|vs?\.?|x)\s+|[,;&]"#,
+        options: [.caseInsensitive]
+    )
+
+    static func normalized(_ value: String) -> String {
+        value.trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+            .folding(options: .diacriticInsensitive, locale: .current)
+    }
+
+    static func names(in value: String) -> [String] {
+        let source = value as NSString
+        let matches = separator.matches(in: value, range: NSRange(location: 0, length: source.length))
+        var names: [String] = []
+        var start = 0
+        for match in matches {
+            let name = source.substring(with: NSRange(location: start, length: match.range.location - start))
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if !name.isEmpty { names.append(name) }
+            start = NSMaxRange(match.range)
+        }
+        let finalName = source.substring(from: start).trimmingCharacters(in: .whitespacesAndNewlines)
+        if !finalName.isEmpty { names.append(finalName) }
+        return names
+    }
+
+    static func primaryName(in value: String) -> String {
+        names(in: value).first ?? value.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    static func artists(in song: Song) -> [String] {
+        var credits = names(in: song.displayArtist)
+        if let albumArtist = song.extraMetadata?["albumArtist"]?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+           !albumArtist.isEmpty {
+            credits.append(contentsOf: names(in: albumArtist))
+        }
+        var seen = Set<String>()
+        return credits.filter { seen.insert(normalized($0)).inserted }
+    }
+
+    static func primaryArtist(in song: Song) -> String {
+        if let albumArtist = song.extraMetadata?["albumArtist"]?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+           !albumArtist.isEmpty {
+            return primaryName(in: albumArtist)
+        }
+        return primaryName(in: song.displayArtist)
+    }
+}
+
+struct ArtistLibraryRecord: Identifiable {
+    let id: String
+    let name: String
+    let artworkData: Data?
+    let primarySongs: [Song]
+    let featuredSongs: [Song]
+    let albums: [AlbumGroup]
+    let appearingAlbums: [AlbumGroup]
+}
+
+struct IndexedLibrarySong {
+    let song: Song
+    let normalizedTitle: String
+}
+
+struct IndexedLibraryAlbum {
+    let album: AlbumGroup
+    let normalizedTitle: String
+}
+
+struct LibrarySearchCatalog {
+    let artists: [ArtistLibraryRecord]
+    let albums: [IndexedLibraryAlbum]
+    let songs: [IndexedLibrarySong]
+
+    init(songs: [Song]) {
+        let sortedSongs = AlbumOrganizer.sortedSongs(songs)
+        let albums = AlbumOrganizer.groups(from: sortedSongs)
+        var buckets: [String: ArtistBucket] = [:]
+
+        for song in sortedSongs {
+            let primaryKey = SongArtistCredits.normalized(SongArtistCredits.primaryArtist(in: song))
+            for name in SongArtistCredits.artists(in: song) {
+                let key = SongArtistCredits.normalized(name)
+                guard !key.isEmpty else { continue }
+                var bucket = buckets[key] ?? ArtistBucket(name: name)
+                if primaryKey == key {
+                    bucket.primarySongs.append(song)
+                } else {
+                    bucket.featuredSongs.append(song)
+                }
+                if bucket.artworkData == nil { bucket.artworkData = song.artworkData }
+                buckets[key] = bucket
+            }
+        }
+
+        for album in albums {
+            let albumArtistKey = SongArtistCredits.normalized(SongArtistCredits.primaryName(in: album.artist))
+            var artistKeys = Set(album.songs.flatMap { SongArtistCredits.artists(in: $0) }
+                .map(SongArtistCredits.normalized))
+            if !albumArtistKey.isEmpty { artistKeys.insert(albumArtistKey) }
+            for key in artistKeys {
+                guard var bucket = buckets[key] else { continue }
+                if key == albumArtistKey {
+                    bucket.albumIDs.insert(album.id)
+                } else {
+                    bucket.appearingAlbumIDs.insert(album.id)
+                }
+                buckets[key] = bucket
+            }
+        }
+
+        let albumByID = Dictionary(albums.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        self.artists = buckets.map { key, bucket in
+            ArtistLibraryRecord(
+                id: key,
+                name: bucket.name,
+                artworkData: bucket.artworkData,
+                primarySongs: bucket.primarySongs,
+                featuredSongs: bucket.featuredSongs,
+                albums: bucket.albumIDs.compactMap { albumByID[$0] }
+                    .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending },
+                appearingAlbums: bucket.appearingAlbumIDs.compactMap { albumByID[$0] }
+                    .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+            )
+        }
+        .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        self.albums = albums.map {
+            IndexedLibraryAlbum(album: $0, normalizedTitle: SongArtistCredits.normalized($0.title))
+        }
+        self.songs = sortedSongs.map {
+            IndexedLibrarySong(
+                song: $0,
+                normalizedTitle: SongArtistCredits.normalized($0.displayTitle)
+            )
+        }
+    }
+}
+
+private struct ArtistBucket {
+    let name: String
+    var artworkData: Data?
+    var primarySongs: [Song] = []
+    var featuredSongs: [Song] = []
+    var albumIDs = Set<String>()
+    var appearingAlbumIDs = Set<String>()
+
+    init(name: String) {
+        self.name = name
+    }
+}
+
 enum AlbumOrganizer {
     private struct Key: Hashable {
         let album: String

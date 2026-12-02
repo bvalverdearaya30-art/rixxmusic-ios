@@ -46,6 +46,8 @@ final class AudioEngine: NSObject, ObservableObject {
     private var interruptionObserver: NSObjectProtocol?
     private var pausedByInterruption = false
     private var manuallyPaused = false
+    private var queueShuffleGeneration = 0
+    private var queueShufflePending = false
 
     private var store: LibraryStore { LibraryStore.shared }
     private var settings: AppSettings { store.settings }
@@ -82,6 +84,7 @@ final class AudioEngine: NSObject, ObservableObject {
     func play(song: Song, context: [Song], name: String = "") {
         setup()
         let list = context.isEmpty ? [song] : context
+        invalidatePendingQueueShuffle()
         preparedID = nil
         queue = list
         currentIndex = max(0, list.firstIndex(where: { $0.id == song.id }) ?? 0)
@@ -139,6 +142,8 @@ final class AudioEngine: NSObject, ObservableObject {
 
     func next(auto: Bool = false) {
         guard !queue.isEmpty else { return }
+        let rescheduleShuffle = queueShufflePending
+        invalidatePendingQueueShuffle()
         if repeatMode == .one {
             if auto {
                 finishFade()
@@ -147,6 +152,7 @@ final class AudioEngine: NSObject, ObservableObject {
             } else {
                 restartRepeatOneWithoutCrossfade()
             }
+            if rescheduleShuffle && shuffle { scheduleQueueShuffle() }
             return
         }
         var next = currentIndex + 1
@@ -163,23 +169,29 @@ final class AudioEngine: NSObject, ObservableObject {
         // Manual skip and natural-end fallback never overlap tracks. Only the
         // periodic end-of-track observer starts a crossfade before the end.
         start(song: queue[next], crossfade: false)
+        if rescheduleShuffle && shuffle { scheduleQueueShuffle() }
     }
 
     func previous() {
         guard !queue.isEmpty else { return }
+        let rescheduleShuffle = queueShufflePending
+        invalidatePendingQueueShuffle()
         if repeatMode == .one {
             if progress > 3 { seek(to: 0) }
             else { restartRepeatOneWithoutCrossfade() }
+            if rescheduleShuffle && shuffle { scheduleQueueShuffle() }
             return
         }
         if progress > 3 {
             seek(to: 0)
+            if rescheduleShuffle && shuffle { scheduleQueueShuffle() }
             return
         }
         var index = currentIndex - 1
         if index < 0 { index = repeatMode == .all ? queue.count - 1 : 0 }
         currentIndex = index
         start(song: queue[index], crossfade: false)
+        if rescheduleShuffle && shuffle { scheduleQueueShuffle() }
     }
 
     private func restartRepeatOneWithoutCrossfade() {
@@ -199,6 +211,7 @@ final class AudioEngine: NSObject, ObservableObject {
 
     func playNext(song: Song) {
         if queue.isEmpty { play(song: song, context: [song]); return }
+        invalidatePendingQueueShuffle()
         queue.insert(song, at: min(currentIndex + 1, queue.count))
         refreshPreparedNext()
     }
@@ -210,6 +223,7 @@ final class AudioEngine: NSObject, ObservableObject {
 
     func removeUpcoming(at index: Int) {
         guard queue.indices.contains(index), index > currentIndex else { return }
+        invalidatePendingQueueShuffle()
         queue.remove(at: index)
         refreshPreparedNext()
     }
@@ -218,6 +232,7 @@ final class AudioEngine: NSObject, ObservableObject {
         let first = currentIndex + 1
         guard first < queue.count, offsets.allSatisfy({ $0 >= 0 && $0 < queue.count - first }),
               destination >= 0, destination <= queue.count - first else { return }
+        invalidatePendingQueueShuffle()
         var tail = Array(queue.dropFirst(first))
         tail.move(fromOffsets: offsets, toOffset: destination)
         queue = Array(queue.prefix(first)) + tail
@@ -226,22 +241,55 @@ final class AudioEngine: NSObject, ObservableObject {
 
     func selectQueueIndex(_ index: Int) {
         guard queue.indices.contains(index), index != currentIndex else { return }
+        let rescheduleShuffle = queueShufflePending
+        invalidatePendingQueueShuffle()
         currentIndex = index
         start(song: queue[index], crossfade: false)
+        if rescheduleShuffle && shuffle { scheduleQueueShuffle() }
     }
 
     func clearUpcoming() {
-        if currentIndex + 1 < queue.count { queue.removeSubrange((currentIndex + 1)..<queue.count); refreshPreparedNext() }
+        if currentIndex + 1 < queue.count {
+            invalidatePendingQueueShuffle()
+            queue.removeSubrange((currentIndex + 1)..<queue.count)
+            refreshPreparedNext()
+        }
     }
 
     func setShuffle(_ enabled: Bool) {
+        guard shuffle != enabled else { return }
+        invalidatePendingQueueShuffle()
         shuffle = enabled
-        guard enabled, !queue.isEmpty else { return }
-        let head = Array(queue.prefix(currentIndex + 1))
-        var tail = Array(queue.dropFirst(currentIndex + 1))
-        tail.shuffle()
-        queue = head + tail
-        refreshPreparedNext()
+        if enabled { scheduleQueueShuffle() }
+    }
+
+    private func scheduleQueueShuffle() {
+        guard shuffle, !queue.isEmpty else { return }
+        queueShuffleGeneration += 1
+        let generation = queueShuffleGeneration
+        queueShufflePending = true
+        let queueSnapshot = queue
+        let indexSnapshot = currentIndex
+        DispatchQueue.global(qos: .userInitiated).async {
+            let head = Array(queueSnapshot.prefix(indexSnapshot + 1))
+            var tail = Array(queueSnapshot.dropFirst(indexSnapshot + 1))
+            tail.shuffle()
+            let shuffledQueue = head + tail
+            DispatchQueue.main.async {
+                guard self.queueShuffleGeneration == generation, self.shuffle else { return }
+                guard self.currentIndex == indexSnapshot else {
+                    self.scheduleQueueShuffle()
+                    return
+                }
+                self.queue = shuffledQueue
+                self.queueShufflePending = false
+            }
+        }
+    }
+
+    private func invalidatePendingQueueShuffle() {
+        queueShuffleGeneration += 1
+        queueShufflePending = false
     }
 
     private func refreshPreparedNext() {
@@ -504,6 +552,7 @@ final class AudioEngine: NSObject, ObservableObject {
     }
 
     func refreshSettings() {
+        if shuffle != settings.shuffle { invalidatePendingQueueShuffle() }
         shuffle = settings.shuffle
         repeatMode = settings.repeatMode
     }

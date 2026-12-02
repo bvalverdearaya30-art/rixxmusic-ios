@@ -3,7 +3,7 @@ import UIKit
 import UniformTypeIdentifiers
 
 enum RootTab: String, CaseIterable, Identifiable, Hashable {
-    case playlists, favorites, library, albums, settings
+    case playlists, favorites, library, albums, search, settings
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -11,6 +11,7 @@ enum RootTab: String, CaseIterable, Identifiable, Hashable {
         case .favorites: return "Favoritos"
         case .library: return "Biblioteca"
         case .albums: return "Álbumes"
+        case .search: return L("search")
         case .settings: return "Ajustes"
         }
     }
@@ -20,60 +21,96 @@ enum RootTab: String, CaseIterable, Identifiable, Hashable {
         case .favorites: return "heart.fill"
         case .library: return "play.square.stack.fill"
         case .albums: return "square.stack.fill"
+        case .search: return "magnifyingglass"
         case .settings: return "gearshape.fill"
         }
     }
 }
 
 private struct LibraryTabIcon: View {
+    let isSelected: Bool
+    private var tint: Color { isSelected ? .accentColor : .secondary }
+
     var body: some View {
         VStack(spacing: 1) {
-            Capsule().frame(width: 11, height: 2)
-            Capsule().frame(width: 16, height: 2)
-            Capsule().frame(width: 21, height: 2)
+            Capsule().fill(tint).frame(width: 11, height: 2)
+            Capsule().fill(tint).frame(width: 16, height: 2)
+            Capsule().fill(tint).frame(width: 21, height: 2)
             ZStack {
                 RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .fill(Color.accentColor)
+                    .fill(tint)
                 Image(systemName: "music.note")
                     .font(.system(size: 12, weight: .heavy))
-                    .foregroundStyle(Color.primary)
+                    .foregroundStyle(Color(.systemBackground))
             }
             .frame(width: 23, height: 16)
         }
-        .foregroundStyle(Color.accentColor)
         .frame(width: 24, height: 25)
         .accessibilityHidden(true)
+    }
+}
+
+private struct RootTabBar: View {
+    @Binding var selectedTab: RootTab
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(RootTab.allCases) { tab in
+                let isSelected = selectedTab == tab
+                Button {
+                    selectedTab = tab
+                } label: {
+                    VStack(spacing: 3) {
+                        if tab == .library {
+                            LibraryTabIcon(isSelected: isSelected)
+                        } else {
+                            Image(systemName: tab.icon)
+                                .font(.system(size: 18, weight: isSelected ? .semibold : .regular))
+                                .frame(height: 25)
+                        }
+                        Text(tab.title)
+                            .font(.system(size: 9, weight: isSelected ? .semibold : .regular))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+                    .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
+                    .frame(maxWidth: .infinity, minHeight: 52)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(tab.title))
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+            }
+        }
+        .padding(.horizontal, 2)
+        .overlay(alignment: .top) { Divider() }
     }
 }
 
 struct ContentView: View {
     @EnvironmentObject var store: LibraryStore
     @EnvironmentObject var player: AudioEngine
-    @State private var selectedTab: RootTab = .library
+    @State private var selectedTab: RootTab = .playlists
 
     var body: some View {
-        TabView(selection: $selectedTab) {
-            tabContent(for: .playlists)
-                .tabItem { Label(RootTab.playlists.title, systemImage: RootTab.playlists.icon) }
-                .tag(RootTab.playlists)
-            tabContent(for: .favorites)
-                .tabItem { Label(RootTab.favorites.title, systemImage: RootTab.favorites.icon) }
-                .tag(RootTab.favorites)
-            tabContent(for: .library)
-                .tabItem {
-                    Label {
-                        Text(RootTab.library.title)
-                    } icon: {
-                        LibraryTabIcon()
-                    }
+        ZStack {
+            ForEach(RootTab.allCases) { tab in
+                tabContent(for: tab)
+                    .opacity(selectedTab == tab ? 1 : 0)
+                    .allowsHitTesting(selectedTab == tab)
+                    .accessibilityHidden(selectedTab != tab)
+            }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: 0) {
+                if player.currentSong != nil {
+                    MiniPlayer()
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
                 }
-                .tag(RootTab.library)
-            tabContent(for: .albums)
-                .tabItem { Label(RootTab.albums.title, systemImage: RootTab.albums.icon) }
-                .tag(RootTab.albums)
-            tabContent(for: .settings)
-                .tabItem { Label(RootTab.settings.title, systemImage: RootTab.settings.icon) }
-                .tag(RootTab.settings)
+                RootTabBar(selectedTab: $selectedTab)
+            }
+            .background(.bar)
         }
         .fullScreenCover(isPresented: $player.showFullPlayer) { FullPlayerView() }
         .preferredColorScheme(colorScheme)
@@ -92,15 +129,10 @@ struct ContentView: View {
                 LibraryHomeView()
             case .albums:
                 RootScreen(title: L("albums")) { AlbumLibraryView() }
+            case .search:
+                RootScreen(title: L("search")) { SearchView(isActive: selectedTab == .search) }
             case .settings:
                 RootScreen(title: L("settings")) { SettingsView() }
-            }
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if player.currentSong != nil {
-                MiniPlayer()
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
             }
         }
     }
@@ -399,6 +431,45 @@ struct AlbumDetailView: View {
     let album: AlbumGroup
 
     private var songs: [Song] { album.songs }
+    private var artistKey: String {
+        SongArtistCredits.normalized(SongArtistCredits.primaryName(in: album.artist))
+    }
+    private var currentSongIDs: Set<String> { Set(songs.map(\.id)) }
+
+    private var moreAlbums: [AlbumGroup] {
+        store.albumGroups().filter { candidate in
+            candidate.id != album.id && candidate.songs.contains {
+                SongArtistCredits.normalized(SongArtistCredits.primaryArtist(in: $0)) == artistKey
+            }
+        }
+    }
+
+    private var appearingAlbums: [AlbumGroup] {
+        store.albumGroups().filter { candidate in
+            candidate.id != album.id && candidate.songs.contains { song in
+                SongArtistCredits.artists(in: song).contains {
+                    SongArtistCredits.normalized($0) == artistKey
+                } && SongArtistCredits.normalized(SongArtistCredits.primaryArtist(in: song)) != artistKey
+            }
+        }
+    }
+
+    private var featuredSongs: [Song] {
+        store.sortedSongs().filter { song in
+            !currentSongIDs.contains(song.id) &&
+            SongArtistCredits.artists(in: song).contains {
+                SongArtistCredits.normalized($0) == artistKey
+            } &&
+            SongArtistCredits.normalized(SongArtistCredits.primaryArtist(in: song)) != artistKey
+        }
+    }
+
+    private var moreSongs: [Song] {
+        store.sortedSongs().filter { song in
+            !currentSongIDs.contains(song.id) &&
+            SongArtistCredits.normalized(SongArtistCredits.primaryArtist(in: song)) == artistKey
+        }
+    }
 
     var body: some View {
         List {
@@ -417,6 +488,39 @@ struct AlbumDetailView: View {
 
             ForEach(songs) { song in
                 SongRow(song: song, context: songs, onPlay: { play($0) })
+            }
+
+            if !moreAlbums.isEmpty {
+                RelatedContentSection(title: L("more_by_artist")) {
+                    ForEach(moreAlbums) { album in
+                        RelatedAlbumCard(album: album)
+                    }
+                }
+                .listRowInsets(EdgeInsets(top: 18, leading: 20, bottom: 8, trailing: 20))
+                .listRowSeparator(.hidden)
+            }
+
+            if !appearingAlbums.isEmpty || !featuredSongs.isEmpty {
+                RelatedContentSection(title: L("appears_in")) {
+                    ForEach(appearingAlbums) { album in
+                        RelatedAlbumCard(album: album)
+                    }
+                    ForEach(featuredSongs) { song in
+                        RelatedSongCard(song: song, context: featuredSongs)
+                    }
+                }
+                .listRowInsets(EdgeInsets(top: 18, leading: 20, bottom: 8, trailing: 20))
+                .listRowSeparator(.hidden)
+            }
+
+            if !moreSongs.isEmpty {
+                RelatedContentSection(title: L("more_songs_by_artist")) {
+                    ForEach(moreSongs) { song in
+                        RelatedSongCard(song: song, context: moreSongs)
+                    }
+                }
+                .listRowInsets(EdgeInsets(top: 18, leading: 20, bottom: 8, trailing: 20))
+                .listRowSeparator(.hidden)
             }
         }
         .listStyle(.plain)
@@ -681,74 +785,402 @@ struct FavoritesView: View {
     }
 }
 
-struct SearchView: View {
-    @EnvironmentObject var store: LibraryStore
-    @State private var query = ""
+private enum SearchFilter: String, CaseIterable, Identifiable {
+    case all, artists, albums, songs
+    var id: String { rawValue }
+    var title: String { L(rawValue == "all" ? "all" : rawValue) }
+}
 
-    private var matchedSongs: [Song] {
-        let q = query.lowercased()
-        guard !q.isEmpty else { return [] }
-        return store.sortedSongs().filter {
-            $0.displayTitle.lowercased().contains(q) || $0.displayArtist.lowercased().contains(q) ||
-            $0.displayAlbum.lowercased().contains(q) || $0.genre.lowercased().contains(q)
+private struct SearchPresentation {
+    let artists: [ArtistLibraryRecord]
+    let titleAlbums: [AlbumGroup]
+    let artistAlbums: [AlbumGroup]
+    let appearingAlbums: [AlbumGroup]
+    let songs: [Song]
+    let appearingSongs: [Song]
+}
+
+struct SearchView: View {
+    @EnvironmentObject private var store: LibraryStore
+    @State private var query = ""
+    @State private var filter: SearchFilter = .all
+    @State private var catalog = LibrarySearchCatalog(songs: [])
+    @State private var buildToken = UUID()
+    @State private var hasCatalog = false
+    @FocusState private var searchFocused: Bool
+    let isActive: Bool
+
+    private var results: SearchPresentation {
+        let term = SongArtistCredits.normalized(query)
+        guard !term.isEmpty else {
+            return SearchPresentation(artists: [], titleAlbums: [], artistAlbums: [],
+                                      appearingAlbums: [], songs: [], appearingSongs: [])
+        }
+
+        let matchingArtists = catalog.artists.filter { $0.id.contains(term) }
+        let titleAlbums = catalog.albums.compactMap {
+            $0.normalizedTitle.contains(term) ? $0.album : nil
+        }
+        let titleSongs = catalog.songs.compactMap {
+            $0.normalizedTitle.contains(term) ? $0.song : nil
+        }
+        let artistAlbums = uniqueAlbums(matchingArtists.flatMap(\.albums))
+        let appearingAlbums = uniqueAlbums(matchingArtists.flatMap(\.appearingAlbums))
+            .filter { album in !titleAlbums.contains(where: { $0.id == album.id }) &&
+                !artistAlbums.contains(where: { $0.id == album.id }) }
+        let songs = uniqueSongs(
+            (matchingArtists.isEmpty && !titleAlbums.isEmpty ? [] : titleSongs) +
+            matchingArtists.flatMap(\.primarySongs)
+        )
+        let songIDs = Set(songs.map(\.id))
+        let appearingSongs = uniqueSongs(matchingArtists.flatMap(\.featuredSongs))
+            .filter { !songIDs.contains($0.id) }
+
+        return SearchPresentation(
+            artists: matchingArtists,
+            titleAlbums: titleAlbums,
+            artistAlbums: artistAlbums.filter { album in
+                !titleAlbums.contains(where: { $0.id == album.id })
+            },
+            appearingAlbums: appearingAlbums,
+            songs: songs,
+            appearingSongs: appearingSongs
+        )
+    }
+
+    var body: some View {
+        let matches = results
+        let hasVisibleResults: Bool
+        switch filter {
+        case .all:
+            hasVisibleResults = !matches.artists.isEmpty || !matches.titleAlbums.isEmpty ||
+                !matches.artistAlbums.isEmpty || !matches.appearingAlbums.isEmpty ||
+                !matches.songs.isEmpty || !matches.appearingSongs.isEmpty
+        case .artists:
+            hasVisibleResults = !matches.artists.isEmpty
+        case .albums:
+            hasVisibleResults = !matches.titleAlbums.isEmpty || !matches.artistAlbums.isEmpty ||
+                !matches.appearingAlbums.isEmpty
+        case .songs:
+            hasVisibleResults = !matches.songs.isEmpty || !matches.appearingSongs.isEmpty
+        }
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(Color.accentColor)
+                TextField(L("search"), text: $query)
+                    .focused($searchFocused)
+                    .autocapitalization(.none)
+                    .disableAutocorrection(true)
+                    .submitLabel(.search)
+                if !query.isEmpty {
+                    Button { query = "" } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(Color.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text(L("clear_search")))
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
+            .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 12))
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(SearchFilter.allCases) { option in
+                        Button { filter = option } label: {
+                            Text(option.title)
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(filter == option ? Color.accentColor : Color.primary)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 7)
+                                .background(
+                                    filter == option ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.06),
+                                    in: Capsule()
+                                )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+            }
+
+            Divider()
+
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 22) {
+                    if filter == .all || filter == .artists {
+                        if !matches.artists.isEmpty {
+                            VStack(alignment: .leading, spacing: 10) {
+                                searchSectionHeading(L("artists"))
+                                ForEach(matches.artists) { artist in
+                                    NavigationLink {
+                                        ArtistDetailView(artist: artist)
+                                    } label: {
+                                        HStack(spacing: 12) {
+                                            ArtworkView(artist.artworkData, cornerRadius: 28)
+                                                .frame(width: 48, height: 48)
+                                                .clipShape(Circle())
+                                            Text(artist.name)
+                                                .font(.body.weight(.medium))
+                                                .foregroundStyle(.primary)
+                                                .lineLimit(1)
+                                            Spacer(minLength: 0)
+                                            Image(systemName: "chevron.right")
+                                                .font(.caption.weight(.semibold))
+                                                .foregroundStyle(.tertiary)
+                                        }
+                                        .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+                    }
+
+                    if filter == .all || filter == .albums {
+                        if !matches.titleAlbums.isEmpty {
+                            albumResults(matches.titleAlbums, title: L("albums"))
+                        }
+                        if !matches.artistAlbums.isEmpty {
+                            albumResults(matches.artistAlbums, title: L("albums_by_artist"))
+                        }
+                        if !matches.appearingAlbums.isEmpty {
+                            albumResults(matches.appearingAlbums, title: L("appears_in"))
+                        }
+                    }
+
+                    if filter == .all || filter == .songs {
+                        if !matches.songs.isEmpty {
+                            VStack(alignment: .leading, spacing: 8) {
+                                searchSectionHeading(L("songs"))
+                                ForEach(matches.songs) { song in
+                                    SongRow(song: song, context: matches.songs)
+                                }
+                            }
+                        }
+                        if !matches.appearingSongs.isEmpty {
+                            VStack(alignment: .leading, spacing: 8) {
+                                searchSectionHeading(L("appears_in"))
+                                ForEach(matches.appearingSongs) { song in
+                                    SongRow(song: song, context: matches.appearingSongs)
+                                }
+                            }
+                        }
+                    }
+
+                    if hasCatalog &&
+                        !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+                        !hasVisibleResults {
+                        Text(L("no_results"))
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .center)
+                            .padding(.top, 36)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 18)
+            }
+        }
+        .onAppear {
+            focusSearchIfActive()
+        }
+        .onReceive(store.$library) { library in
+            rebuildCatalog(from: library.songs)
+        }
+        .onChange(of: isActive) { active in
+            if active {
+                focusSearchIfActive()
+            } else {
+                searchFocused = false
+            }
         }
     }
 
-    private var matchedArtists: [String] {
-        let q = query.lowercased()
-        return Array(Set(store.library.songs.filter { $0.displayArtist.lowercased().contains(q) }.map { $0.displayArtist })).sorted()
+    private func albumResults(_ albums: [AlbumGroup], title: String) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            searchSectionHeading(title)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 14) {
+                    ForEach(albums) { album in
+                        RelatedAlbumCard(album: album, artworkSize: 116)
+                    }
+                }
+                .padding(.vertical, 1)
+            }
+        }
     }
 
-    private var matchedAlbums: [String] {
-        let q = query.lowercased()
-        return Array(Set(store.library.songs.filter { $0.displayAlbum.lowercased().contains(q) }.map { $0.displayAlbum })).sorted()
+    private func searchSectionHeading(_ title: String) -> some View {
+        Text(title)
+            .font(.headline.weight(.semibold))
+            .foregroundStyle(.primary)
     }
 
-    private var matchedPlaylists: [Playlist] {
-        let q = query.lowercased()
-        return store.sortedPlaylists().filter { $0.name.lowercased().contains(q) }
+    private func rebuildCatalog(from songs: [Song]) {
+        let token = UUID()
+        buildToken = token
+        DispatchQueue.global(qos: .userInitiated).async {
+            let newCatalog = LibrarySearchCatalog(songs: songs)
+            DispatchQueue.main.async {
+                guard self.buildToken == token else { return }
+                self.catalog = newCatalog
+                self.hasCatalog = true
+            }
+        }
+    }
+
+    private func focusSearchIfActive() {
+        guard isActive else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+            self.searchFocused = true
+        }
+    }
+
+}
+
+private struct RelatedContentSection<Content: View>: View {
+    let title: String
+    let content: Content
+
+    init(title: String, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.content = content()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(title)
+                .font(.title3.weight(.bold))
+                .foregroundStyle(.primary)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 14) {
+                    content
+                }
+                .padding(.vertical, 1)
+            }
+        }
+    }
+}
+
+private struct RelatedAlbumCard: View {
+    @EnvironmentObject private var store: LibraryStore
+    let album: AlbumGroup
+    var artworkSize: CGFloat = 142
+
+    var body: some View {
+        NavigationLink {
+            AlbumDetailView(album: album)
+        } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                ArtworkView(store.albumArtwork(for: album), cornerRadius: 9)
+                    .frame(width: artworkSize, height: artworkSize)
+                Text(album.title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                Text(album.artist)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            .frame(width: artworkSize, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct RelatedSongCard: View {
+    @EnvironmentObject private var player: AudioEngine
+    let song: Song
+    let context: [Song]
+    private let artworkSize: CGFloat = 142
+
+    var body: some View {
+        Button {
+            player.play(song: song, context: context, name: song.displayAlbum)
+        } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                ArtworkView(song.artworkData, cornerRadius: 9)
+                    .frame(width: artworkSize, height: artworkSize)
+                Text(song.displayTitle)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                Text("\(song.displayArtist) · \(song.displayAlbum)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+            }
+            .frame(width: artworkSize, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("\(L("play")) \(song.displayTitle), \(song.displayArtist)"))
+    }
+}
+
+private struct ArtistDetailView: View {
+    let artist: ArtistLibraryRecord
+
+    private var allSongs: [Song] {
+        var seen = Set<String>()
+        return (artist.primarySongs + artist.featuredSongs).filter { seen.insert($0.id).inserted }
     }
 
     var body: some View {
         List {
-            Section {
-                TextField(L("search"), text: $query)
-                    .textFieldStyle(.roundedBorder)
-            }
-            if !matchedSongs.isEmpty {
-                Section(L("songs")) {
-                    ForEach(matchedSongs) { SongRow(song: $0, context: matchedSongs) }
-                }
-            }
-            if !matchedArtists.isEmpty {
-                Section(L("artists")) {
-                    ForEach(matchedArtists, id: \.self) { name in
-                        NavigationLink(name) {
-                            SongListView(songs: store.library.songs.filter { $0.displayArtist == name }, title: name)
-                        }
-                    }
-                }
-            }
-            if !matchedAlbums.isEmpty {
+            if !artist.albums.isEmpty {
                 Section(L("albums")) {
-                    ForEach(matchedAlbums, id: \.self) { name in
-                        NavigationLink(name) {
-                            SongListView(songs: store.library.songs.filter { $0.displayAlbum == name }, title: name)
-                        }
+                    ForEach(artist.albums) { album in
+                        albumRow(album)
                     }
                 }
             }
-            if !matchedPlaylists.isEmpty {
-                Section(L("playlists")) {
-                    ForEach(matchedPlaylists) { playlist in
-                        NavigationLink(playlist.name) { PlaylistDetailView(playlistID: playlist.id) }
+            if !artist.primarySongs.isEmpty {
+                Section(L("songs")) {
+                    ForEach(artist.primarySongs) { song in
+                        SongRow(song: song, context: allSongs)
                     }
                 }
             }
-            if !query.isEmpty && matchedSongs.isEmpty && matchedArtists.isEmpty && matchedAlbums.isEmpty && matchedPlaylists.isEmpty {
-                Text(L("no_results")).foregroundColor(.secondary)
+            if !artist.appearingAlbums.isEmpty || !artist.featuredSongs.isEmpty {
+                Section(L("appears_in")) {
+                    ForEach(artist.appearingAlbums) { album in
+                        albumRow(album)
+                    }
+                    ForEach(artist.featuredSongs) { song in
+                        SongRow(song: song, context: allSongs)
+                    }
+                }
             }
         }
-        .navigationTitle(L("search"))
+        .listStyle(.plain)
+        .navigationTitle(artist.name)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func albumRow(_ album: AlbumGroup) -> some View {
+        NavigationLink {
+            AlbumDetailView(album: album)
+        } label: {
+            HStack(spacing: 12) {
+                ArtworkView(album.songs.first(where: { $0.artworkData != nil })?.artworkData)
+                    .frame(width: 52, height: 52)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(album.title).font(.body.weight(.medium)).lineLimit(1)
+                    Text(album.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+        }
     }
 }

@@ -57,6 +57,34 @@ final class RixxMusicTests: XCTestCase {
         XCTAssertEqual(AlbumOrganizer.primaryArtist(in: "Artista único"), "Artista único")
     }
 
+    func testArtistCreditsRecognizeCollaboratorsAndIgnoreDiacritics() {
+        XCTAssertEqual(
+            SongArtistCredits.names(in: "Beyoncé feat. J Balvin & Bad Bunny"),
+            ["Beyoncé", "J Balvin", "Bad Bunny"]
+        )
+        XCTAssertEqual(SongArtistCredits.normalized("Beyoncé"), SongArtistCredits.normalized("Beyonce"))
+    }
+
+    func testLibrarySearchCatalogSeparatesArtistAlbumsFromCollaborations() {
+        var ownSong = makeSong(id: "own")
+        ownSong.album = "Álbum propio"
+        ownSong.artist = "Artista"
+        ownSong.extraMetadata = ["albumArtist": "Artista"]
+
+        var collaboration = makeSong(id: "collaboration")
+        collaboration.album = "Recopilación"
+        collaboration.artist = "Invitado feat. Artista"
+        collaboration.extraMetadata = ["albumArtist": "Invitado"]
+
+        let catalog = LibrarySearchCatalog(songs: [ownSong, collaboration])
+        let artist = catalog.artists.first { $0.id == SongArtistCredits.normalized("Artista") }
+
+        XCTAssertEqual(artist?.primarySongs.map(\.id), ["own"])
+        XCTAssertEqual(artist?.featuredSongs.map(\.id), ["collaboration"])
+        XCTAssertEqual(artist?.albums.map(\.title), ["Álbum propio"])
+        XCTAssertEqual(artist?.appearingAlbums.map(\.title), ["Recopilación"])
+    }
+
     func testAlbumArtworkOverridePersistsWithoutChangingSongArtwork() throws {
         let artwork = Data([0x89, 0x50, 0x4e, 0x47])
         var library = LibraryData()

@@ -58,8 +58,15 @@ struct ContentView: View {
         Group {
             if #available(iOS 26.1, *) {
                 tabs
+                    .tabBarMinimizeBehavior(.never)
                     .tabViewBottomAccessory(isEnabled: player.currentSong != nil) {
+                        // Keep the full 61-point player, including its bottom progress line.
                         MiniPlayer(usesSystemAccessoryGlass: true)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 61)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
                     }
             } else {
                 tabs

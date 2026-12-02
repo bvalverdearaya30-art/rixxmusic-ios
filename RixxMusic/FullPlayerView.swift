@@ -372,7 +372,7 @@ private struct PlaybackProgressView: View {
 private struct PlaybackVolumeView: View {
     @State private var level: Float = AVAudioSession.sharedInstance().outputVolume
     @State private var active = false
-    private let volumeController = SystemVolumeController()
+    @State private var volumeController = SystemVolumeController()
 
     var body: some View {
         HStack(spacing: 10) {

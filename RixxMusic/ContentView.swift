@@ -55,6 +55,19 @@ struct ContentView: View {
     @State private var tabResetIDs: [RootTab: Int] = [:]
 
     var body: some View {
+        Group {
+            if #available(iOS 26.1, *) {
+                tabs
+                    .tabViewBottomAccessory(isEnabled: player.currentSong != nil) {
+                        MiniPlayer()
+                    }
+            } else {
+                tabs
+            }
+        }
+    }
+
+    private var tabs: some View {
         TabView(selection: tabSelection) {
             tabContent(for: .playlists)
                 .id(tabResetIDs[.playlists, default: 0])
@@ -114,7 +127,9 @@ struct ContentView: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if player.currentSong != nil {
+            if #available(iOS 26.1, *) {
+                EmptyView()
+            } else if player.currentSong != nil {
                 MiniPlayer()
                     .padding(.horizontal, 10)
                     .padding(.vertical, 4)

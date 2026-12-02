@@ -105,12 +105,16 @@ private struct MiniPlayerProgress: View {
 
 struct MiniPlayer: View {
     @EnvironmentObject var player: AudioEngine
+    var onOpenFullPlayer: (() -> Void)? = nil
 
     var body: some View {
         Group {
             if let song = player.currentSong {
                 HStack(spacing: 0) {
-                    Button { player.showFullPlayer = true } label: {
+                    Button {
+                        if let onOpenFullPlayer { onOpenFullPlayer() }
+                        else { player.showFullPlayer = true }
+                    } label: {
                         HStack(spacing: 10) {
                             ArtworkView(song.artworkData, cornerRadius: 10)
                                 .frame(width: 40, height: 40)

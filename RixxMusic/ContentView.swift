@@ -65,6 +65,9 @@ struct ContentView: View {
                 tabs
             }
         }
+        .fullScreenCover(isPresented: $player.showFullPlayer) { FullPlayerView() }
+        .preferredColorScheme(colorScheme)
+        .background(Color.clear)
     }
 
     private var tabs: some View {
@@ -90,9 +93,6 @@ struct ContentView: View {
                 .tabItem { Label(RootTab.settings.title, systemImage: RootTab.settings.icon) }
                 .tag(RootTab.settings)
         }
-        .fullScreenCover(isPresented: $player.showFullPlayer) { FullPlayerView() }
-        .preferredColorScheme(colorScheme)
-        .background(Color.clear)
     }
 
     private var tabSelection: Binding<RootTab> {

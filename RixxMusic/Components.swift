@@ -106,6 +106,7 @@ private struct MiniPlayerProgress: View {
 struct MiniPlayer: View {
     @EnvironmentObject var player: AudioEngine
     var onOpenFullPlayer: (() -> Void)? = nil
+    var usesSystemAccessoryGlass = false
 
     var body: some View {
         Group {
@@ -199,16 +200,22 @@ struct MiniPlayer: View {
             }
         }
         .animation(.easeInOut, value: player.currentSong?.id)
-        .modifier(MiniPlayerGlass())
+        .modifier(MiniPlayerGlass(usesSystemAccessoryGlass: usesSystemAccessoryGlass))
     }
 }
 
 private struct MiniPlayerGlass: ViewModifier {
+    let usesSystemAccessoryGlass: Bool
     private let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
 
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
-            content.glassEffect(.regular, in: shape)
+            if usesSystemAccessoryGlass {
+                // The native tab accessory supplies its own Liquid Glass material.
+                content
+            } else {
+                content.glassEffect(.clear, in: shape)
+            }
         } else {
             content.background(.ultraThinMaterial, in: shape)
         }

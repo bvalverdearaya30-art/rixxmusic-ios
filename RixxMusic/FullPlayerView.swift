@@ -427,14 +427,41 @@ private struct AirPlayRoutePickerView: UIViewRepresentable {
 // behavior remain native. Touch handling lives in SwiftUI for smooth tracking;
 // KVO updates are ignored while dragging to avoid feedback lag.
 private final class SystemVolumeController {
+    weak var volumeView: MPVolumeView?
     weak var slider: UISlider?
+
+    func capture(from view: MPVolumeView) {
+        volumeView = view
+        if let found = view.embeddedVolumeSlider() {
+            slider = found
+        }
+    }
+
+    func refreshSlider() {
+        guard let view = volumeView else { return }
+        if let found = view.embeddedVolumeSlider() {
+            slider = found
+        }
+    }
+
     func setVolume(_ value: Float) {
         let clamped = min(1, max(0, value))
+        refreshSlider()
         guard let slider else { return }
-        if slider.value != clamped {
+        if abs(slider.value - clamped) > 0.0001 {
             slider.value = clamped
             slider.sendActions(for: .valueChanged)
         }
+    }
+}
+
+private extension UIView {
+    func embeddedVolumeSlider() -> UISlider? {
+        if let slider = self as? UISlider { return slider }
+        for subview in subviews {
+            if let found = subview.embeddedVolumeSlider() { return found }
+        }
+        return nil
     }
 }
 
@@ -458,22 +485,23 @@ private struct HiddenSystemVolumeSlider: UIViewRepresentable {
             view.setMinimumVolumeSliderImage(clearTrack, for: state)
             view.setMaximumVolumeSliderImage(clearTrack, for: state)
         }
-        DispatchQueue.main.async { context.coordinator.captureSlider(from: view) }
-        context.coordinator.startObservingVolume()
+        context.coordinator.attach(view)
         return view
     }
 
     func updateUIView(_ uiView: MPVolumeView, context: Context) {
-        context.coordinator.captureSlider(from: uiView)
+        context.coordinator.attach(uiView)
     }
 
-    static func dismantleUIView(_ uiView: MPVolumeView, coordinator: Coordinator) { coordinator.stopObservingVolume() }
+    static func dismantleUIView(_ uiView: MPVolumeView, coordinator: Coordinator) { coordinator.stopObserving() }
 
     final class Coordinator: NSObject {
         let controller: SystemVolumeController
         @Binding var level: Float
         @Binding var active: Bool
+        private weak var volumeView: MPVolumeView?
         private var observation: NSKeyValueObservation?
+        private var foregroundObserver: NSObjectProtocol?
 
         init(controller: SystemVolumeController, level: Binding<Float>, active: Binding<Bool>) {
             self.controller = controller
@@ -481,13 +509,18 @@ private struct HiddenSystemVolumeSlider: UIViewRepresentable {
             _active = active
         }
 
-        func captureSlider(from volumeView: MPVolumeView) {
-            if controller.slider == nil {
-                controller.slider = volumeView.subviews.compactMap { $0 as? UISlider }.first
+        func attach(_ view: MPVolumeView) {
+            volumeView = view
+            controller.capture(from: view)
+            if observation == nil { startObserving() }
+            // MPVolumeView may create its internal slider asynchronously.
+            DispatchQueue.main.async { [weak self, weak view] in
+                guard let self, let view else { return }
+                self.controller.capture(from: view)
             }
         }
 
-        func startObservingVolume() {
+        private func startObserving() {
             observation = AVAudioSession.sharedInstance().observe(\.outputVolume, options: [.initial, .new]) { [weak self] session, _ in
                 DispatchQueue.main.async {
                     guard let self, !self.active else { return }
@@ -495,9 +528,32 @@ private struct HiddenSystemVolumeSlider: UIViewRepresentable {
                     if self.level != v { self.level = v }
                 }
             }
+            foregroundObserver = NotificationCenter.default.addObserver(
+                forName: UIApplication.didBecomeActiveNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                guard let self else { return }
+                if let view = self.volumeView { self.controller.capture(from: view) }
+                let v = AVAudioSession.sharedInstance().outputVolume
+                if !self.active, self.level != v { self.level = v }
+                // Re-capture after return from background in case MPVolumeView rebuilt its slider.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+                    guard let self, let view = self.volumeView else { return }
+                    self.controller.capture(from: view)
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+                    guard let self, let view = self.volumeView else { return }
+                    self.controller.capture(from: view)
+                }
+            }
         }
 
-        func stopObservingVolume() { observation?.invalidate(); observation = nil }
+        func stopObserving() {
+            observation?.invalidate(); observation = nil
+            if let foregroundObserver { NotificationCenter.default.removeObserver(foregroundObserver) }
+            foregroundObserver = nil
+        }
     }
 }
 

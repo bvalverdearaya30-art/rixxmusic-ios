@@ -210,8 +210,20 @@ final class LibraryStore: ObservableObject {
     // MARK: - importaciÃ³n
 
     @Published private(set) var isImporting = false
+    @Published private(set) var importTotal = 0
+    @Published private(set) var importProcessed = 0
+    @Published private(set) var importReplaced = 0
+    @Published private(set) var importAdded = 0
+    @Published private(set) var importReplacing = false
+    @Published private(set) var importPreparing = true
     func importURLs(_ urls: [URL], completion: @escaping (ImportSummary) -> Void) {
         guard !isImporting else { return }
+        importTotal = urls.count
+        importProcessed = 0
+        importReplaced = 0
+        importAdded = 0
+        importReplacing = false
+        importPreparing = true
         isImporting = true
         let existingSongs = library.songs
         let existingHashes = Set(existingSongs.map { $0.fileHash })
@@ -244,6 +256,10 @@ final class LibraryStore: ObservableObject {
             }
             summary = ImportSummary()
             if choice != 2 {
+                DispatchQueue.main.sync {
+                    self.importReplacing = choice == 1
+                    self.importPreparing = false
+                }
                 var offset = 0
                 while offset < urls.count {
                     let end = min(offset + 20, urls.count)
@@ -278,6 +294,9 @@ final class LibraryStore: ObservableObject {
                             self.save()
                             self.libraryWriteQueue.sync {}
                             for url in oldFiles { try? FileManager.default.removeItem(at: url) }
+                            self.importProcessed = end
+                            self.importReplaced = summary.replaced
+                            self.importAdded = summary.imported
                         }
                     }
                     offset = end

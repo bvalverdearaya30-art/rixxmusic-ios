@@ -17,6 +17,35 @@ struct RixxMusicApp: App {
                 .environmentObject(store)
                 .environmentObject(player)
                 .tint(store.settings.accentColor.color)
+                .overlay(alignment: .top) {
+                    if store.isImporting {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text(store.importPreparing ? "Analizando canciones…" : (store.importReplacing ? "Reemplazando canciones…" : "Importando canciones…"))
+                                .font(.headline)
+                            if store.importPreparing {
+                                ProgressView().frame(maxWidth: .infinity)
+                            } else {
+                                ProgressView(value: Double(store.importProcessed), total: Double(max(1, store.importTotal)))
+                                    .tint(store.settings.accentColor.color)
+                                HStack {
+                                    Text("\(store.importProcessed) de \(store.importTotal)")
+                                    Spacer()
+                                    Text("\(store.importProcessed * 100 / max(1, store.importTotal)) %")
+                                }
+                                .font(.subheadline.monospacedDigit())
+                                Text("Reemplazadas: \(store.importReplaced) · Nuevas: \(store.importAdded)")
+                                    .font(.caption)
+                            }
+                        }
+                        .padding(16)
+                        .frame(maxWidth: 420)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
+                        .padding(.horizontal, 16)
+                        .padding(.top, 8)
+                        .allowsHitTesting(false)
+                        .accessibilityElement(children: .combine)
+                    }
+                }
                 .onAppear { player.refreshSettings(); player.restorePlaybackOnce() }
                 .onChange(of: scenePhase) { phase in
                     if phase == .active { player.refreshSettings() }

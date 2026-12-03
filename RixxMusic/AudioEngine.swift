@@ -46,6 +46,8 @@ final class AudioEngine: NSObject, ObservableObject {
     private var deckB = AVPlayer()
     private var active = 0
     private var timeObserver: Any?
+    // Hold the requested position while AVPlayer completes an asynchronous seek.
+    private var pendingSeekID: UUID?
     private var observerPlayer: AVPlayer?
     private var fadingPlayer: AVPlayer?
     private var fadeStart: Double = 0
@@ -200,6 +202,7 @@ final class AudioEngine: NSObject, ObservableObject {
     }
 
     func stop() {
+        pendingSeekID = nil
         finishFade()
         if let token = timeObserver { observerPlayer?.removeTimeObserver(token); timeObserver = nil; observerPlayer = nil }
         deckA.pause()
@@ -267,12 +270,31 @@ final class AudioEngine: NSObject, ObservableObject {
     }
 
     func seek(to seconds: Double) {
+        guard seconds.isFinite, duration.isFinite, currentSong != nil else { return }
         finishFade()
-        let time = cm(max(0, min(seconds, duration)))
-        currentPlayer.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
-            DispatchQueue.main.async { self?.progress = seconds; self?.savePlayback() }
+        let target = max(0, min(seconds, duration))
+        let deck = currentPlayer
+        guard let item = deck.currentItem else { return }
+        let requestID = UUID()
+        pendingSeekID = requestID
+        // Publish before the slider releases its local drag value, so it never
+        // briefly falls back to the old clock position.
+        progress = target
+        updateNowPlaying(elapsed: target)
+        deck.seek(to: cm(target), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self, weak deck, weak item] finished in
+            DispatchQueue.main.async {
+                guard let self, let deck, let item,
+                      self.pendingSeekID == requestID,
+                      deck === self.currentPlayer, item === deck.currentItem else { return }
+                let actual = deck.currentTime().seconds
+                self.pendingSeekID = nil
+                if actual.isFinite && (!finished || abs(actual - target) >= 0.20) {
+                    self.progress = max(0, min(actual, self.duration))
+                }
+                self.updateNowPlaying(elapsed: self.progress)
+                self.savePlayback()
+            }
         }
-        updateNowPlaying(elapsed: seconds)
     }
 
     func playNext(song: Song) {
@@ -425,6 +447,7 @@ final class AudioEngine: NSObject, ObservableObject {
         let fade = min(requested, min(max(0, remaining.isFinite ? remaining : 0), song.duration > 0 ? song.duration / 2 : requested))
         let canFade = fade > 0.15 && outgoing.currentItem != nil && isPlaying
         guard let item = (preparedID == song.id && (canFade || !settings.fadeInEnabled) ? incoming.currentItem : makeItem(for: song, fadeIn: canFade ? 0 : fadeInDuration(for: song), fadeOut: fadeOutDuration(for: song))) else { return }
+        pendingSeekID = nil
         if incoming.currentItem !== item { incoming.replaceCurrentItem(with: item) }
         incoming.cancelPendingPrerolls()
         preparedID = nil
@@ -494,7 +517,12 @@ final class AudioEngine: NSObject, ObservableObject {
         observerPlayer = player
         timeObserver = player.addPeriodicTimeObserver(forInterval: cm(0.05), queue: .main) { [weak self, weak player] time in
             guard let self = self, let player = player, player === self.currentPlayer, self.currentSong != nil else { return }
-            let elapsed = time.seconds.isFinite ? time.seconds : 0
+            // Periodic callbacks queued before a seek can carry an obsolete time.
+            // Keep the target stable until the latest seek finishes, then read
+            // the current deck rather than a potentially stale callback value.
+            guard self.pendingSeekID == nil else { return }
+            let actual = player.currentTime().seconds
+            let elapsed = actual.isFinite ? max(0, actual) : self.progress
             if abs(self.progress - elapsed) >= 0.20 { self.progress = elapsed }
             let total = player.currentItem?.duration.seconds ?? self.duration
             if total.isFinite && total > 0 { self.duration = total }

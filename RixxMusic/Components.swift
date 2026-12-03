@@ -7,6 +7,10 @@ import CryptoKit
 // Display-only typography shared by song lists, search, album cards and players.
 // Reference screenshot sampled at RGB (155, 139, 140). Never rewrite MP3 tags.
 enum MusicTypography {
+    // Standard song/album browsing rows, matching the reference's larger labels.
+    static let listTitleFont = Font.system(size: 17, weight: .medium, design: .default)
+    static let listArtistFont = Font.system(size: 15, weight: .regular, design: .default)
+
     static let secondaryGray = Color(red: 155.0 / 255, green: 139.0 / 255, blue: 140.0 / 255)
     private static let explicitScalar: UInt32 = 0x1F174
 
@@ -379,8 +383,8 @@ struct SongRow: View {
                 HStack(spacing: 12) {
                     ArtworkView(currentSong.artworkData).frame(width: 48, height: 48)
                     VStack(alignment: .leading, spacing: 3) {
-                        MusicTypography.title(currentSong.displayTitle).font(.body.weight(.medium)).lineLimit(1)
-                        MusicTypography.secondary("\(currentSong.displayArtist) · \(currentSong.displayAlbum)").font(.caption).lineLimit(1)
+                        MusicTypography.title(currentSong.displayTitle).font(MusicTypography.listTitleFont).lineLimit(1)
+                        MusicTypography.secondary("\(currentSong.displayArtist) · \(currentSong.displayAlbum)").font(MusicTypography.listArtistFont).lineLimit(1)
                     }
                     Spacer(minLength: 0)
                 }

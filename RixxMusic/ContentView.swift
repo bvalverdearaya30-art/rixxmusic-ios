@@ -90,7 +90,7 @@ struct ContentView: View {
                 .tabItem { Label(RootTab.settings.title, systemImage: RootTab.settings.icon) }
                 .tag(RootTab.settings)
         }
-        .toolbarBackground(.hidden, for: .tabBar)
+        .transparentTabBarBackground()
     }
 
     private var tabSelection: Binding<RootTab> {
@@ -1309,5 +1309,17 @@ private struct PlayerScrollClearance: ViewModifier {
 extension View {
     func playerScrollClearance() -> some View {
         modifier(PlayerScrollClearance())
+    }
+}
+
+
+private extension View {
+    @ViewBuilder
+    func transparentTabBarBackground() -> some View {
+        if #available(iOS 16.0, *) {
+            self.toolbarBackground(.hidden, for: .tabBar)
+        } else {
+            self
+        }
     }
 }

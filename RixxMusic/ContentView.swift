@@ -125,7 +125,7 @@ struct ContentView: View {
             let selectedIndex = items.firstIndex(of: selectedTab) ?? 0
             let position = tabDragPosition ?? (CGFloat(selectedIndex) + 0.5) * width
             let previewIndex = min(items.count - 1, max(0, Int(position / max(width, 1))))
-            let bubbleWidth = width * (tabDragPosition == nil ? 1.08 : 1.50)
+            let bubbleWidth = width * (tabDragPosition == nil ? 1.25 : 1.50)
             ZStack(alignment: .leading) {
                 Capsule()
                     .fill(Color.clear)

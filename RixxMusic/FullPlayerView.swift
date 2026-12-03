@@ -68,14 +68,25 @@ struct FullPlayerView: View {
                                 }.accessibilityLabel(Text("Más opciones"))
                             }
                             PlaybackProgressView(clock: player.clock, player: player).id(song.id).padding(.top, 19)
-                            HStack {
-                                Button { player.previous() } label: { Image(systemName: "backward.fill").font(.system(size: 30)) }
-                                    .frame(maxWidth: .infinity).accessibilityLabel(Text("Anterior"))
-                                Button { player.toggle() } label: { Image(systemName: player.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 42)) }
-                                    .frame(maxWidth: .infinity).accessibilityLabel(Text(player.isPlaying ? "Pausar" : "Reproducir"))
-                                Button { player.next() } label: { Image(systemName: "forward.fill").font(.system(size: 30)) }
-                                    .frame(maxWidth: .infinity).accessibilityLabel(Text("Siguiente"))
-                            }.frame(height: 88)
+                            HStack(spacing: 20) {
+                                Button { player.previous() } label: {
+                                    Image(systemName: "backward.fill").font(.system(size: 24))
+                                        .frame(width: 48, height: 48).contentShape(Rectangle())
+                                }
+                                .accessibilityLabel(Text("Anterior"))
+                                Button { player.toggle() } label: {
+                                    Image(systemName: player.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 32))
+                                        .frame(width: 48, height: 48).contentShape(Rectangle())
+                                }
+                                .accessibilityLabel(Text(player.isPlaying ? "Pausar" : "Reproducir"))
+                                Button { player.next() } label: {
+                                    Image(systemName: "forward.fill").font(.system(size: 24))
+                                        .frame(width: 48, height: 48).contentShape(Rectangle())
+                                }
+                                .accessibilityLabel(Text("Siguiente"))
+                            }
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 88)
                             PlaybackVolumeView().padding(.top, 8)
                             HStack {
                                 Button { cycleRepeat() } label: {

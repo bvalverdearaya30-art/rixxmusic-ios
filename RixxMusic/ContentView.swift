@@ -544,8 +544,11 @@ struct AlbumDetailView: View {
             .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
             .listRowSeparator(.hidden)
 
-            ForEach(songs) { song in
-                SongRow(song: song, context: songs, onPlay: { play($0) })
+            // Use the actual ID3 track number; fall back to its position in
+            // the already disc/track-sorted album when metadata is missing.
+            ForEach(Array(songs.enumerated()), id: \.element.id) { index, song in
+                SongRow(song: song, context: songs, onPlay: { play($0) }, albumTrackNumber: index + 1)
+                    .listRowInsets(EdgeInsets(top: 5, leading: 8, bottom: 5, trailing: 20))
             }
 
             if !moreAlbums.isEmpty {

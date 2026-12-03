@@ -450,8 +450,8 @@ struct PlaylistSongPickerView: View {
                         HStack {
                             ArtworkView(song.artworkData).frame(width: 40, height: 40)
                             VStack(alignment: .leading) {
-                                MusicTypography.title(song.displayTitle).foregroundColor(.primary)
-                                MusicTypography.secondary(song.displayArtist).font(MusicTypography.listTitleFont)
+                                MusicTypography.title(song.displayTitle).font(MusicTypography.listTitleFont).foregroundColor(.primary)
+                                MusicTypography.secondary(song.displayArtist).font(MusicTypography.listArtistFont)
                             }
                             Spacer()
                             Image(systemName: existing.contains(song.id) || selected.contains(song.id) ? "checkmark.circle.fill" : "circle")
@@ -646,8 +646,8 @@ private struct PlaylistDuplicatesView: View {
                                         HStack {
                                             ArtworkView(song.artworkData).frame(width: 40, height: 40)
                                             VStack(alignment: .leading) {
-                                                MusicTypography.title(song.displayTitle).foregroundColor(.primary)
-                                                MusicTypography.secondary(song.displayArtist + " · " + (song.fileName as NSString).pathExtension.uppercased()).font(MusicTypography.listTitleFont)
+                                                MusicTypography.title(song.displayTitle).font(MusicTypography.listTitleFont).foregroundColor(.primary)
+                                                MusicTypography.secondary(song.displayArtist + " · " + (song.fileName as NSString).pathExtension.uppercased()).font(MusicTypography.listArtistFont)
                                             }
                                         }
                                     }.buttonStyle(.borderless)

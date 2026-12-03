@@ -362,6 +362,8 @@ struct SongRow: View {
     let song: Song
     let context: [Song]
     var onPlay: ((Song) -> Void)? = nil
+    // Set only for album track lists. Other lists retain their artwork.
+    var albumTrackNumber: Int? = nil
     @State private var editing = false
     @State private var playlistRequest: PlaylistAddRequest?
     @State private var albumDestination: AlbumGroup?
@@ -381,11 +383,28 @@ struct SongRow: View {
                 else { player.play(song: currentSong, context: context) }
             } label: {
                 HStack(spacing: 12) {
-                    ArtworkView(currentSong.artworkData).frame(width: 48, height: 48)
+                    if let albumTrackNumber {
+                        HStack(spacing: 8) {
+                            Circle()
+                                .fill(MusicTypography.secondaryGray)
+                                .frame(width: 6, height: 6)
+                                .accessibilityHidden(true)
+                            Text(String(currentSong.track > 0 ? currentSong.track : albumTrackNumber))
+                                .font(MusicTypography.listArtistFont)
+                                .monospacedDigit()
+                                .foregroundColor(MusicTypography.secondaryGray)
+                                .frame(minWidth: 23, alignment: .leading)
+                        }
+                    } else {
+                        ArtworkView(currentSong.artworkData).frame(width: 48, height: 48)
+                    }
                     VStack(alignment: .leading, spacing: 3) {
                         MusicTypography.title(currentSong.displayTitle).font(MusicTypography.listTitleFont).lineLimit(1)
-                        MusicTypography.secondary("\(currentSong.displayArtist) · \(currentSong.displayAlbum)").font(MusicTypography.listArtistFont).lineLimit(1)
+                        MusicTypography.secondary(albumTrackNumber != nil ? currentSong.displayArtist : "\(currentSong.displayArtist) · \(currentSong.displayAlbum)")
+                            .font(MusicTypography.listArtistFont)
+                            .lineLimit(1)
                     }
+                    .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
                     Spacer(minLength: 0)
                 }
             }
@@ -408,7 +427,7 @@ struct SongRow: View {
                 }
             } label: {
                 Image(systemName: "ellipsis")
-                .foregroundColor(.accentColor)
+                    .foregroundColor(albumTrackNumber != nil ? MusicTypography.secondaryGray : .accentColor)
                     .padding(.leading, 4)
             }
         }

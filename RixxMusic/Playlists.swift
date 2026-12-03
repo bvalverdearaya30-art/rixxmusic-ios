@@ -396,13 +396,35 @@ struct PlaylistPickerView: View {
 struct PlaylistSongPickerView: View {
     @EnvironmentObject var store: LibraryStore
     @Environment(\.dismiss) private var dismiss
-    let playlistID: String
+    let playlistID: String?
+    let albumID: String?
     @State private var query = ""
     @State private var selected: Set<String> = []
 
+    init(playlistID: String) {
+        self.playlistID = playlistID
+        self.albumID = nil
+    }
+
+    init(albumID: String) {
+        self.playlistID = nil
+        self.albumID = albumID
+    }
+
+    private func addSelection(_ songs: [Song]) {
+        let ids = songs.filter { selected.contains($0.id) }.map(\.id)
+        if let albumID {
+            store.addSongsToAlbum(id: albumID, songIDs: ids)
+        } else if let playlistID {
+            store.add(songIDs: ids, toPlaylist: playlistID)
+        }
+        dismiss()
+    }
+
     var body: some View {
         let allSongs = store.sortedSongs()
-        let existing = Set(store.library.playlists.first { $0.id == playlistID }?.songIDs ?? [])
+        let existing = Set(albumID.flatMap { id in store.albumGroups().first { $0.id == id }?.songs.map(\.id) }
+            ?? store.library.playlists.first { $0.id == playlistID }?.songIDs ?? [])
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let visible = q.isEmpty ? allSongs : allSongs.filter {
             $0.displayTitle.localizedStandardContains(q) || $0.displayArtist.localizedStandardContains(q)
@@ -413,9 +435,8 @@ struct PlaylistSongPickerView: View {
                 Section {
                     Button(L("select_all_songs")) { selected = Set(allSongs.map(\.id)).subtracting(existing) }
                     Button(L("deselect_all_songs")) { selected.removeAll() }
-                    Button("\(L("add_to_playlist")) (\(selected.count))") {
-                        store.add(songIDs: allSongs.filter { selected.contains($0.id) }.map(\.id), toPlaylist: playlistID)
-                        dismiss()
+                    Button("\(albumID == nil ? L("add_to_playlist") : "Añadir al álbum") (\(selected.count))") {
+                        addSelection(allSongs)
                     }.disabled(selected.isEmpty)
                 }.buttonStyle(.borderless).foregroundColor(.accentColor)
                 ForEach(visible) { song in
@@ -441,8 +462,7 @@ struct PlaylistSongPickerView: View {
                 ToolbarItem(placement: .cancellationAction) { Button(L("cancel")) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(L("done")) {
-                        store.add(songIDs: allSongs.filter { selected.contains($0.id) }.map(\.id), toPlaylist: playlistID)
-                        dismiss()
+                        addSelection(allSongs)
                     }
                 }
             }
@@ -466,7 +486,10 @@ struct CoverEditorView: View {
                 HStack(spacing: 16) {
                     Button(L("choose_photo")) { showingPhotos = true }
                     Button(L("choose_file")) { showingFiles = true }
+                    Button("Eliminar portada", role: .destructive) { data = Data() }
+                        .foregroundColor(.red)
                 }
+                .font(.subheadline)
                 .foregroundColor(.accentColor)
                 Spacer()
             }

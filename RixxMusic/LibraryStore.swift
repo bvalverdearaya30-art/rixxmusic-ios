@@ -899,14 +899,27 @@ final class LibraryStore: ObservableObject {
 
     func albumGroups() -> [AlbumGroup] {
         if let albumGroupsCache { return albumGroupsCache }
-        let groups = AlbumOrganizer.groups(from: library.songs)
+        let byID = Dictionary(library.songs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let groups = AlbumOrganizer.groups(from: library.songs).map { album in
+            var seen = Set(album.songs.map(\.id))
+            let added = (library.albumSongAdditions?[album.id] ?? []).compactMap { id in
+                seen.insert(id).inserted ? byID[id] : nil
+            }
+            return AlbumGroup(id: album.id, title: library.albumNameOverrides?[album.id] ?? album.title,
+                              artist: album.artist, songs: AlbumOrganizer.sortedSongs(album.songs + added))
+        }.sorted { left, right in
+            let order = left.title.localizedStandardCompare(right.title)
+            return order == .orderedSame ? left.artist.localizedStandardCompare(right.artist) == .orderedAscending : order == .orderedAscending
+        }
         albumGroupsCache = groups
         return groups
     }
 
     func albumArtwork(for album: AlbumGroup) -> Data? {
-        library.albumArtworkOverrides?[album.id] ??
-            album.songs.first(where: { $0.artworkData != nil })?.artworkData
+        if let override = library.albumArtworkOverrides?[album.id] {
+            return override.isEmpty ? nil : override
+        }
+        return album.songs.first(where: { $0.artworkData != nil })?.artworkData
     }
 
     func setAlbumArtwork(id: String, artwork: Data) {
@@ -916,9 +929,36 @@ final class LibraryStore: ObservableObject {
         save()
     }
 
+    func renameAlbum(id: String, name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        var names = library.albumNameOverrides ?? [:]
+        names[id] = trimmed
+        library.albumNameOverrides = names
+        save()
+    }
+
+    func addSongsToAlbum(id: String, songIDs: [String]) {
+        guard let album = albumGroups().first(where: { $0.id == id }) else { return }
+        var additions = library.albumSongAdditions ?? [:]
+        var seen = Set(album.songs.map(\.id))
+        let validIDs = Set(library.songs.map(\.id))
+        let newIDs = songIDs.filter { validIDs.contains($0) && seen.insert($0).inserted }
+        guard !newIDs.isEmpty else { return }
+        additions[id, default: []].append(contentsOf: newIDs)
+        library.albumSongAdditions = additions
+        save()
+    }
+
     func albumGroup(containing songID: String) -> AlbumGroup? {
         guard let song = song(withID: songID) else { return nil }
-        return AlbumOrganizer.group(containing: song, in: albumGroups())
+        let groups = albumGroups()
+        // Prefer the original metadata album when the song was also added to another album.
+        if let original = AlbumOrganizer.group(containing: song, in: AlbumOrganizer.groups(from: [song])),
+           let group = groups.first(where: { $0.id == original.id }) {
+            return group
+        }
+        return groups.first { $0.songs.contains { $0.id == songID } }
     }
 
     // MARK: - ajustes y respaldo

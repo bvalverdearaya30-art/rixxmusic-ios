@@ -373,6 +373,8 @@ struct LibraryData: Codable {
     var playlists: [Playlist] = []
     var favoriteIDs: [String] = []
     var albumArtworkOverrides: [String: Data]? = nil
+    var albumNameOverrides: [String: String]? = nil
+    var albumSongAdditions: [String: [String]]? = nil
 }
 
 enum ThemeMode: String, Codable, CaseIterable, Identifiable {

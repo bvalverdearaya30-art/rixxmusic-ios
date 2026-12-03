@@ -444,7 +444,16 @@ struct AlbumDetailView: View {
     @State private var playlistRequest: PlaylistAddRequest?
     @State private var showingCoverEditor = false
     @State private var draftArtwork: Data?
-    let album: AlbumGroup
+    @State private var showingRename = false
+    @State private var renameText = ""
+    @State private var showingSongPicker = false
+    private let initialAlbum: AlbumGroup
+
+    init(album: AlbumGroup) { initialAlbum = album }
+
+    private var album: AlbumGroup {
+        store.albumGroups().first { $0.id == initialAlbum.id } ?? initialAlbum
+    }
 
     private var songs: [Song] { album.songs }
     private var artistKey: String {
@@ -545,17 +554,32 @@ struct AlbumDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
-                Button {
-                    draftArtwork = store.albumArtwork(for: album)
-                    showingCoverEditor = true
+                Menu {
+                    Button(L("rename")) {
+                        renameText = album.title
+                        showingRename = true
+                    }
+                    Button(L("artwork")) {
+                        draftArtwork = store.albumArtwork(for: album)
+                        showingCoverEditor = true
+                    }
+                    Button(L("select_songs")) { showingSongPicker = true }
                 } label: {
-                    Image(systemName: "photo")
+                    Image(systemName: "ellipsis")
                 }
-                .accessibilityLabel(Text(L("edit_album_artwork")))
+                .accessibilityLabel(Text("Opciones del álbum"))
             }
         }
         .sheet(item: $playlistRequest) { request in
             PlaylistPickerView(songIDs: request.songIDs)
+        }
+        .alert(L("rename"), isPresented: $showingRename) {
+            TextField("Nombre del álbum", text: $renameText)
+            Button(L("cancel"), role: .cancel) {}
+            Button(L("save")) { store.renameAlbum(id: album.id, name: renameText) }
+        }
+        .sheet(isPresented: $showingSongPicker) {
+            PlaylistSongPickerView(albumID: album.id)
         }
         .sheet(isPresented: $showingCoverEditor) {
             CoverEditorView(data: $draftArtwork, title: L("edit_album_artwork")) {

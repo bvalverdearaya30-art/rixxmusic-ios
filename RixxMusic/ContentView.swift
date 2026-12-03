@@ -57,7 +57,12 @@ struct ContentView: View {
     var body: some View {
         Group {
             if #available(iOS 26.0, *) {
-                tabs.tabBarMinimizeBehavior(.never)
+                tabs
+                    .safeAreaInset(edge: .bottom, spacing: 0) {
+                        clearGlassTabBar
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 4)
+                    }
             } else {
                 tabs
             }
@@ -90,7 +95,39 @@ struct ContentView: View {
                 .tabItem { Label(RootTab.settings.title, systemImage: RootTab.settings.icon) }
                 .tag(RootTab.settings)
         }
-        .transparentTabBarBackground()
+        .rixxTabBarVisibility()
+    }
+
+    @available(iOS 26.0, *)
+    private var clearGlassTabBar: some View {
+        HStack(spacing: 0) {
+            ForEach([RootTab.playlists, .favorites, .search, .albums, .settings]) { tab in
+                Button {
+                    tabSelection.wrappedValue = tab
+                } label: {
+                    VStack(spacing: 3) {
+                        Image(systemName: tab.icon)
+                            .font(.system(size: 24, weight: .semibold))
+                        Text(tab.title)
+                            .font(.system(size: 11, weight: .semibold))
+                            .lineLimit(1)
+                    }
+                    .foregroundStyle(selectedTab == tab ? Color.accentColor : Color.primary)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 58)
+                    .background {
+                        if selectedTab == tab {
+                            Capsule().fill(Color.primary.opacity(0.07))
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selectedTab == tab ? .isSelected : [])
+            }
+        }
+        .padding(3)
+        .glassEffect(.clear, in: Capsule())
     }
 
     private var tabSelection: Binding<RootTab> {
@@ -1299,7 +1336,7 @@ private struct PlayerScrollClearance: ViewModifier {
     @EnvironmentObject private var player: AudioEngine
     func body(content: Content) -> some View {
         if #available(iOS 17.0, *) {
-            content.contentMargins(.bottom, player.currentSong == nil ? 0 : 132, for: .scrollContent)
+            content.contentMargins(.bottom, player.currentSong == nil ? 0 : 88, for: .scrollContent)
         } else {
             content
         }
@@ -1315,8 +1352,10 @@ extension View {
 
 private extension View {
     @ViewBuilder
-    func transparentTabBarBackground() -> some View {
-        if #available(iOS 16.0, *) {
+    func rixxTabBarVisibility() -> some View {
+        if #available(iOS 26.0, *) {
+            self.toolbar(.hidden, for: .tabBar)
+        } else if #available(iOS 16.0, *) {
             self.toolbarBackground(.hidden, for: .tabBar)
         } else {
             self

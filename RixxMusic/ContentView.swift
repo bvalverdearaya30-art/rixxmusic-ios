@@ -234,11 +234,7 @@ struct LibraryHomeView: View {
     @State private var importMessage = ""
 
     private var importTypes: [UTType] {
-        var types: [UTType] = []
-        for ext in ["mp3", "m4a", "aac", "flac", "wav", "aiff", "aif", "caf"] {
-            if let type = UTType(filenameExtension: ext) { types.append(type) }
-        }
-        return types
+        return [.mp3, .flac, .mpeg4Audio, .wav, .aiff, .audio].filter { $0.conforms(to: .audio) }
     }
 
     var body: some View {

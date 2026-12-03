@@ -4,6 +4,64 @@ import UIKit
 import ImageIO
 import CryptoKit
 
+// Display-only typography shared by song lists, search, album cards and players.
+// Reference screenshot sampled at RGB (155, 139, 140). Never rewrite MP3 tags.
+enum MusicTypography {
+    static let secondaryGray = Color(red: 155.0 / 255, green: 139.0 / 255, blue: 140.0 / 255)
+    private static let explicitScalar: UInt32 = 0x1F174
+
+    private static func isExplicit(_ character: Character) -> Bool {
+        character.unicodeScalars.first?.value == explicitScalar
+    }
+
+    // Render the existing enclosed E as a monochrome SF Symbol, rather than
+    // letting the emoji font force its original colors. Leave normal E intact.
+    static func title(_ value: String) -> Text {
+        guard value.unicodeScalars.contains(where: { $0.value == explicitScalar }) else {
+            return Text(value)
+        }
+        var result = Text("")
+        var buffer = ""
+        for character in value {
+            if isExplicit(character) {
+                if !buffer.isEmpty {
+                    result = result + Text(buffer)
+                    buffer.removeAll(keepingCapacity: true)
+                }
+                result = result + Text(Image(systemName: "e.square.fill")).foregroundColor(secondaryGray)
+            } else {
+                buffer.append(character)
+            }
+        }
+        if !buffer.isEmpty { result = result + Text(buffer) }
+        return result
+    }
+
+    static func secondary(_ value: String) -> Text {
+        title(value).foregroundColor(secondaryGray)
+    }
+
+    // Match the inline symbol's width for the full-player scrolling labels.
+    static func measuredWidth(_ value: String, font: UIFont) -> CGFloat {
+        guard value.unicodeScalars.contains(where: { $0.value == explicitScalar }) else {
+            return (value as NSString).size(withAttributes: [.font: font]).width
+        }
+        var width: CGFloat = 0
+        var buffer = ""
+        let badgeWidth = UIImage(systemName: "e.square.fill",
+            withConfiguration: UIImage.SymbolConfiguration(font: font))?.size.width ?? font.pointSize
+        for character in value {
+            if isExplicit(character) {
+                width += (buffer as NSString).size(withAttributes: [.font: font]).width + badgeWidth
+                buffer.removeAll(keepingCapacity: true)
+            } else {
+                buffer.append(character)
+            }
+        }
+        return width + (buffer as NSString).size(withAttributes: [.font: font]).width
+    }
+}
+
 final class ArtworkCache {
     static let shared = ArtworkCache()
     private let cache = NSCache<NSString, UIImage>()
@@ -144,13 +202,12 @@ struct MiniPlayer: View {
                                 .opacity(transitionArtworkHidden ? 0 : 1)
 
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(song.displayTitle)
+                                MusicTypography.title(song.displayTitle)
                                     .font(.subheadline.weight(.semibold))
                                     .lineLimit(1)
                                     .foregroundStyle(.primary)
-                                Text(song.displayArtist)
+                                MusicTypography.secondary(song.displayArtist)
                                     .font(.caption)
-                                    .foregroundStyle(.secondary)
                                     .lineLimit(1)
                             }
                             .layoutPriority(1)
@@ -246,15 +303,14 @@ struct CollectionDetailHeader: View {
                 .aspectRatio(ArtworkCache.aspectRatio(artworkData), contentMode: .fit)
                 .frame(maxWidth: .infinity)
 
-            Text(title)
+            MusicTypography.title(title)
                 .font(.title2.weight(.bold))
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
                 .padding(.top, 46)
 
-            Text(subtitle)
+            MusicTypography.secondary(subtitle)
                 .font(.system(size: 17, weight: .medium))
-                .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
                 .lineLimit(1)
                 .padding(.top, 4)
@@ -323,8 +379,8 @@ struct SongRow: View {
                 HStack(spacing: 12) {
                     ArtworkView(currentSong.artworkData).frame(width: 48, height: 48)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(currentSong.displayTitle).font(.body.weight(.medium)).lineLimit(1)
-                        Text("\(currentSong.displayArtist) · \(currentSong.displayAlbum)").font(.caption).foregroundColor(.secondary).lineLimit(1)
+                        MusicTypography.title(currentSong.displayTitle).font(.body.weight(.medium)).lineLimit(1)
+                        MusicTypography.secondary("\(currentSong.displayArtist) · \(currentSong.displayAlbum)").font(.caption).lineLimit(1)
                     }
                     Spacer(minLength: 0)
                 }
@@ -428,7 +484,7 @@ struct SongSortMenu: View {
     private func option(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack {
-                Text(title)
+                MusicTypography.title(title)
                 Spacer()
                 if selected { Image(systemName: "checkmark") }
             }
@@ -487,7 +543,7 @@ struct PlaylistSortMenu: View {
     private func option(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack {
-                Text(title)
+                MusicTypography.title(title)
                 Spacer()
                 if selected { Image(systemName: "checkmark") }
             }

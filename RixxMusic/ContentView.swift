@@ -421,9 +421,9 @@ struct AlbumLibraryView: View {
                     HStack(spacing: 12) {
                         ArtworkView(store.albumArtwork(for: album)).frame(width: 56, height: 56)
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(album.title).font(.body.weight(.medium)).lineLimit(1)
-                            Text(album.artist).font(.caption).foregroundColor(.secondary).lineLimit(1)
-                            Text("\(album.songs.count) \(L("songs"))").font(.caption2).foregroundColor(.secondary)
+                            MusicTypography.title(album.title).font(.body.weight(.medium)).lineLimit(1)
+                            MusicTypography.secondary(album.artist).font(.caption).lineLimit(1)
+                            MusicTypography.secondary("\(album.songs.count) \(L("songs"))").font(.caption2)
                         }
                     }
                     .contentShape(Rectangle())
@@ -583,7 +583,7 @@ struct AlbumDetailView: View {
         }
         .playerScrollClearance()
         .listStyle(.plain)
-        .navigationTitle(album.title)
+        .navigationTitle(MusicTypography.title(album.title))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
@@ -644,7 +644,7 @@ struct LibrarySectionRow: View {
                 .font(.system(size: 24, weight: .semibold))
                 .foregroundColor(.accentColor)
                 .frame(width: 30)
-            Text(title)
+            MusicTypography.title(title)
                 .font(.title3.weight(.semibold))
             Spacer(minLength: 12)
             if trailingChevron {
@@ -706,8 +706,8 @@ struct SongListView: View {
                                     .foregroundColor(.accentColor).font(.title2)
                                 ArtworkView(song.artworkData).frame(width: 48, height: 48)
                                 VStack(alignment: .leading, spacing: 3) {
-                                    Text(song.displayTitle).font(.body.weight(.medium)).lineLimit(1)
-                                    Text("\(song.displayArtist) · \(song.displayAlbum)").font(.caption).foregroundColor(.secondary).lineLimit(1)
+                                    MusicTypography.title(song.displayTitle).font(.body.weight(.medium)).lineLimit(1)
+                                    MusicTypography.secondary("\(song.displayArtist) · \(song.displayAlbum)").font(.caption).lineLimit(1)
                                 }
                                 Spacer(minLength: 0)
                             }.foregroundColor(.primary).contentShape(Rectangle())
@@ -816,7 +816,7 @@ struct GroupedListView: View {
         List {
             if filteredGroups.isEmpty { Text(L("no_results")).foregroundColor(.secondary) }
             ForEach(filteredGroups, id: \.0) { group in
-                Section(header: Text(group.0).font(.headline)) {
+                Section(header: (isAlbums ? MusicTypography.title(group.0) : MusicTypography.secondary(group.0)).font(.headline)) {
                     ForEach(group.1) { song in SongRow(song: song, context: group.1) }
                 }
             }
@@ -995,9 +995,8 @@ struct GlobalSearchView: View {
                                             ArtworkView(artist.artworkData, cornerRadius: 28)
                                                 .frame(width: 48, height: 48)
                                                 .clipShape(Circle())
-                                            Text(artist.name)
+                                            MusicTypography.secondary(artist.name)
                                                 .font(.body.weight(.medium))
-                                                .foregroundStyle(.primary)
                                                 .lineLimit(1)
                                             Spacer(minLength: 0)
                                             Image(systemName: "chevron.right")
@@ -1088,7 +1087,7 @@ struct GlobalSearchView: View {
     }
 
     private func searchSectionHeading(_ title: String) -> some View {
-        Text(title)
+        MusicTypography.title(title)
             .font(.headline.weight(.semibold))
             .foregroundStyle(.primary)
     }
@@ -1152,7 +1151,7 @@ private struct RelatedContentSection<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(title)
+            MusicTypography.title(title)
                 .font(.title3.weight(.bold))
                 .foregroundStyle(.primary)
             ScrollView(.horizontal, showsIndicators: false) {
@@ -1177,14 +1176,13 @@ private struct RelatedAlbumCard: View {
             VStack(alignment: .leading, spacing: 6) {
                 ArtworkView(store.albumArtwork(for: album), cornerRadius: 9)
                     .frame(width: artworkSize, height: artworkSize)
-                Text(album.title)
+                MusicTypography.title(album.title)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.primary)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
-                Text(album.artist)
+                MusicTypography.secondary(album.artist)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
             .frame(width: artworkSize, alignment: .leading)
@@ -1207,14 +1205,13 @@ private struct RelatedSongCard: View {
             VStack(alignment: .leading, spacing: 6) {
                 ArtworkView(song.artworkData, cornerRadius: 9)
                     .frame(width: artworkSize, height: artworkSize)
-                Text(song.displayTitle)
+                MusicTypography.title(song.displayTitle)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.primary)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
-                Text("\(song.displayArtist) · \(song.displayAlbum)")
+                MusicTypography.secondary("\(song.displayArtist) · \(song.displayAlbum)")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
             }
@@ -1265,7 +1262,7 @@ private struct ArtistDetailView: View {
         }
         .playerScrollClearance()
         .listStyle(.plain)
-        .navigationTitle(artist.name)
+        .navigationTitle(MusicTypography.secondary(artist.name))
         .navigationBarTitleDisplayMode(.inline)
     }
 
@@ -1277,8 +1274,8 @@ private struct ArtistDetailView: View {
                 ArtworkView(album.songs.first(where: { $0.artworkData != nil })?.artworkData)
                     .frame(width: 52, height: 52)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(album.title).font(.body.weight(.medium)).lineLimit(1)
-                    Text(album.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    MusicTypography.title(album.title).font(.body.weight(.medium)).lineLimit(1)
+                    MusicTypography.secondary(album.artist).font(.caption).lineLimit(1)
                 }
             }
         }
@@ -1327,25 +1324,25 @@ private struct SearchView: View {
             if !matchedArtists.isEmpty {
                 Section(L("artists")) {
                     ForEach(matchedArtists, id: \.self) { name in
-                        NavigationLink(name) {
+                        NavigationLink {
                             SongListView(songs: store.library.songs.filter { $0.displayArtist == name }, title: name)
-                        }
+                        } label: { MusicTypography.secondary(name) }
                     }
                 }
             }
             if !matchedAlbums.isEmpty {
                 Section(L("albums")) {
                     ForEach(matchedAlbums, id: \.self) { name in
-                        NavigationLink(name) {
+                        NavigationLink {
                             SongListView(songs: store.library.songs.filter { $0.displayAlbum == name }, title: name)
-                        }
+                        } label: { MusicTypography.title(name) }
                     }
                 }
             }
             if !matchedPlaylists.isEmpty {
                 Section(L("playlists")) {
                     ForEach(matchedPlaylists) { playlist in
-                        NavigationLink(playlist.name) { PlaylistDetailView(playlistID: playlist.id) }
+                        NavigationLink { PlaylistDetailView(playlistID: playlist.id) } label: { MusicTypography.title(playlist.name) }
                     }
                 }
             }

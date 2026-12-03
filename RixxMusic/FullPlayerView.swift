@@ -466,7 +466,7 @@ private struct MarqueeArtistName: View {
             text: text,
             font: .system(size: 19, weight: .regular, design: .default),
             measurementFont: font,
-            color: .white.opacity(0.70),
+            color: MusicTypography.secondaryGray,
             lineLimit: 1,
             lineHeight: 22,
             scrollingHeight: 22
@@ -491,7 +491,7 @@ private struct MarqueeText: View {
     private let gap: CGFloat = 36
     private let speed: CGFloat = 22
     private var textWidth: CGFloat {
-        (text as NSString).size(withAttributes: [.font: measurementFont]).width
+        MusicTypography.measuredWidth(text, font: measurementFont)
     }
     private var shouldScroll: Bool { !reduceMotion && availableWidth > 0 && textWidth > availableWidth }
 
@@ -511,7 +511,7 @@ private struct MarqueeText: View {
                 )
                 .frame(height: scrollingHeight, alignment: .top)
             } else {
-                Text(text)
+                MusicTypography.title(text)
                     .font(font)
                     .foregroundColor(color)
                     .lineLimit(lineLimit)
@@ -581,7 +581,7 @@ private struct MarqueeScrollingLabel: View {
     }
 
     private var label: some View {
-        Text(text)
+        MusicTypography.title(text)
             .font(font)
             .foregroundColor(color)
             .lineLimit(1)
@@ -862,8 +862,8 @@ struct QueueView: View {
         HStack(spacing: 10) {
             ArtworkView(song.artworkData).frame(width: 40, height: 40)
             VStack(alignment: .leading) {
-                Text(song.displayTitle).font(.subheadline)
-                Text(song.displayArtist).font(.caption).foregroundColor(.secondary)
+                MusicTypography.title(song.displayTitle).font(.subheadline)
+                MusicTypography.secondary(song.displayArtist).font(.caption)
             }
             Spacer()
             if current { Image(systemName: "waveform").foregroundColor(.white) }
@@ -920,8 +920,8 @@ private struct QueueSongSearchView: View {
                             HStack(spacing: 10) {
                                 ArtworkView(song.artworkData).frame(width: 40, height: 40)
                                 VStack(alignment: .leading) {
-                                    Text(song.displayTitle).font(.subheadline).foregroundColor(.primary)
-                                    Text(song.displayArtist).font(.caption).foregroundColor(.secondary)
+                                    MusicTypography.title(song.displayTitle).font(.subheadline).foregroundColor(.primary)
+                                    MusicTypography.secondary(song.displayArtist).font(.caption)
                                 }
                                 Spacer()
                                 Image(systemName: "text.insert").foregroundColor(.white)

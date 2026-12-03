@@ -20,8 +20,8 @@ struct PlaylistListView: View {
                     HStack(spacing: 12) {
                         ArtworkView(playlist.artworkData).frame(width: 52, height: 52)
                         VStack(alignment: .leading) {
-                            Text(playlist.name).font(.body.weight(.semibold))
-                            Text("\(playlist.songIDs.count) \(L("songs"))").font(.caption).foregroundColor(.secondary)
+                            MusicTypography.title(playlist.name).font(.body.weight(.semibold))
+                            MusicTypography.secondary("\(playlist.songIDs.count) \(L("songs"))").font(.caption)
                         }
                     }
                 }
@@ -141,8 +141,8 @@ struct PlaylistDetailView: View {
                                 HStack(spacing: 10) {
                                     ArtworkView(song.artworkData).frame(width: 42, height: 42)
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(song.displayTitle).font(.subheadline).foregroundColor(.primary)
-                                        Text(song.displayArtist).font(.caption).foregroundColor(.secondary)
+                                        MusicTypography.title(song.displayTitle).font(.subheadline).foregroundColor(.primary)
+                                        MusicTypography.secondary(song.displayArtist).font(.caption)
                                     }
                                     Spacer()
                                 }
@@ -359,7 +359,7 @@ struct PlaylistPickerView: View {
                     } label: {
                         HStack {
                             ArtworkView(playlist.artworkData).frame(width: 40, height: 40)
-                            Text(playlist.name).foregroundColor(.primary)
+                            MusicTypography.title(playlist.name).foregroundColor(.primary)
                             Spacer()
                             Image(systemName: "plus").foregroundColor(.accentColor)
                         }
@@ -450,8 +450,8 @@ struct PlaylistSongPickerView: View {
                         HStack {
                             ArtworkView(song.artworkData).frame(width: 40, height: 40)
                             VStack(alignment: .leading) {
-                                Text(song.displayTitle).foregroundColor(.primary)
-                                Text(song.displayArtist).font(.caption).foregroundColor(.secondary)
+                                MusicTypography.title(song.displayTitle).foregroundColor(.primary)
+                                MusicTypography.secondary(song.displayArtist).font(.caption)
                             }
                             Spacer()
                             Image(systemName: existing.contains(song.id) || selected.contains(song.id) ? "checkmark.circle.fill" : "circle")
@@ -637,7 +637,7 @@ private struct PlaylistDuplicatesView: View {
                     Text("No se encontraron canciones duplicadas").foregroundColor(.secondary)
                 } else {
                     ForEach(matches.indices, id: \.self) { index in
-                        Section(header: Text(matches[index][0].displayTitle + " · " + matches[index][0].displayArtist)) {
+                        Section(header: (MusicTypography.title(matches[index][0].displayTitle + " · ") + MusicTypography.secondary(matches[index][0].displayArtist))) {
                             ForEach(matches[index]) { song in
                                 HStack {
                                     Button {
@@ -646,8 +646,8 @@ private struct PlaylistDuplicatesView: View {
                                         HStack {
                                             ArtworkView(song.artworkData).frame(width: 40, height: 40)
                                             VStack(alignment: .leading) {
-                                                Text(song.displayTitle).foregroundColor(.primary)
-                                                Text(song.displayArtist + " · " + (song.fileName as NSString).pathExtension.uppercased()).font(.caption).foregroundColor(.secondary)
+                                                MusicTypography.title(song.displayTitle).foregroundColor(.primary)
+                                                MusicTypography.secondary(song.displayArtist + " · " + (song.fileName as NSString).pathExtension.uppercased()).font(.caption)
                                             }
                                         }
                                     }.buttonStyle(.borderless)

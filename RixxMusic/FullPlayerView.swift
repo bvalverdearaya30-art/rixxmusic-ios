@@ -126,13 +126,13 @@ struct FullPlayerView: View {
                                     Image(systemName: "shuffle").foregroundColor(.white.opacity(player.shuffle ? 1 : 0.55))
                                         .frame(width: 44, height: 44)
                                 }.frame(maxWidth: .infinity).accessibilityLabel(Text("Aleatorio"))
-                                Button { showQueue = true } label: {
-                                    Image(systemName: "list.bullet").frame(width: 44, height: 44)
-                                }.frame(maxWidth: .infinity).accessibilityLabel(Text(L("queue")))
                                 AirPlayRoutePickerView()
                                     .frame(width: 44, height: 44)
                                     .frame(maxWidth: .infinity)
                                     .accessibilityLabel(Text("AirPlay"))
+                                Button { showQueue = true } label: {
+                                    Image(systemName: "list.bullet").frame(width: 44, height: 44)
+                                }.frame(maxWidth: .infinity).accessibilityLabel(Text(L("queue")))
                             }.font(.system(size: 23, weight: .medium))
                                 .padding(.top, 32 - 16 * min(1, geo.size.width / 390))
                         }

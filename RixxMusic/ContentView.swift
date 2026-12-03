@@ -1298,7 +1298,7 @@ private struct PlayerScrollClearance: ViewModifier {
     @EnvironmentObject private var player: AudioEngine
     func body(content: Content) -> some View {
         if #available(iOS 17.0, *) {
-            content.contentMargins(.bottom, player.currentSong == nil ? 0 : 135, for: .scrollContent)
+            content.contentMargins(.bottom, player.currentSong == nil ? 0 : 70, for: .scrollContent)
         } else {
             content
         }

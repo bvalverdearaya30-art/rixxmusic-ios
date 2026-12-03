@@ -123,8 +123,8 @@ struct ContentView: View {
             let previewIndex = min(items.count - 1, max(0, Int(position / max(width, 1))))
             ZStack(alignment: .leading) {
                 Capsule()
-                    .fill(Color.primary.opacity(0.07))
-                    .glassEffect(.clear.interactive(), in: Capsule())
+                    .fill(Color.clear)
+                    .glassEffect(.clear, in: Capsule())
                     .frame(width: width, height: 58)
                     .offset(x: position - width / 2)
                     .allowsHitTesting(false)
@@ -1383,7 +1383,7 @@ private struct PlayerScrollClearance: ViewModifier {
     @EnvironmentObject private var player: AudioEngine
     func body(content: Content) -> some View {
         if #available(iOS 17.0, *) {
-            content.contentMargins(.bottom, player.currentSong == nil ? 0 : 84, for: .scrollContent)
+            content.contentMargins(.bottom, player.currentSong == nil ? 0 : 88, for: .scrollContent)
         } else {
             content
         }

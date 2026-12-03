@@ -656,6 +656,60 @@ final class LibraryStore: ObservableObject {
         try data.write(to: sourceBookmarksURL, options: .atomic)
     }
 
+
+    // Explicit destructive action from the duplicate review screen only.
+    func deleteDuplicateIncludingOriginal(song: Song) throws {
+        func failure(_ message: String) -> NSError {
+            NSError(domain: "RixxMusic.DuplicateDeletion", code: 1, userInfo: [NSLocalizedDescriptionKey: message])
+        }
+        guard let current = library.songs.first(where: { $0.id == song.id }),
+              let bookmark = sourceBookmarks[current.id] ?? current.sourceBookmarkData else {
+            throw failure("No se conserva el acceso a la carpeta original.")
+        }
+        var stale = false
+        let source = try URL(resolvingBookmarkData: bookmark, options: [], relativeTo: nil, bookmarkDataIsStale: &stale)
+        guard !stale, source.startAccessingSecurityScopedResource() else {
+            throw failure("iOS no permite acceder al archivo original. No se eliminó la canción.")
+        }
+        defer { source.stopAccessingSecurityScopedResource() }
+        let sourcePath = source.standardizedFileURL.resolvingSymlinksInPath().path
+        let local = current.fileURL(musicDirectory)
+        guard sourcePath != local.standardizedFileURL.resolvingSymlinksInPath().path else {
+            throw failure("No se pudo distinguir el archivo original de la copia interna.")
+        }
+        for other in library.songs where other.id != current.id {
+            guard other.fileName != current.fileName else {
+                throw failure("Otra canción utiliza la misma copia interna.")
+            }
+            guard let otherBookmark = sourceBookmarks[other.id] ?? other.sourceBookmarkData else { continue }
+            var otherStale = false
+            guard let otherURL = try? URL(resolvingBookmarkData: otherBookmark, options: [], relativeTo: nil, bookmarkDataIsStale: &otherStale) else { continue }
+            if otherURL.standardizedFileURL.resolvingSymlinksInPath().path == sourcePath {
+                throw failure("Otra canción utiliza el mismo archivo original.")
+            }
+        }
+        let coordinator = NSFileCoordinator(filePresenter: nil)
+        var coordinationError: NSError?
+        var outcome: Result<Void, Error>?
+        coordinator.coordinate(writingItemAt: source, options: .forDeleting, error: &coordinationError) { url in
+            outcome = Result {
+                guard let hash = fileHash(url), !current.fileHash.isEmpty, hash == current.fileHash else {
+                    throw failure("El archivo original cambió o no se pudo verificar. No se eliminó.")
+                }
+                try FileManager.default.removeItem(at: url)
+            }
+        }
+        if let coordinationError { throw coordinationError }
+        guard let outcome else { throw failure("No se pudo eliminar el archivo original.") }
+        try outcome.get()
+        // Check internal deletion explicitly; do not report full success on failure.
+        if FileManager.default.fileExists(atPath: local.path) {
+            do { try FileManager.default.removeItem(at: local) }
+            catch { throw failure("Se eliminó el original, pero no la copia interna: " + error.localizedDescription) }
+        }
+        delete(song: current)
+    }
+
     func delete(song: Song) {
         library.songs.removeAll { $0.id == song.id }
         let removedBookmark = sourceBookmarks.removeValue(forKey: song.id) != nil

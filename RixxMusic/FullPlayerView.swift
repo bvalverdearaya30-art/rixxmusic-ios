@@ -23,10 +23,10 @@ struct FullPlayerView: View {
                     ScrollView(showsIndicators: false) {
                         VStack(spacing: 0) {
                             Button { player.showFullPlayer = false } label: {
-                                Capsule().fill(Color.white.opacity(0.50)).frame(width: 48, height: 5)
+                                Capsule().fill(Color.white.opacity(0.50)).frame(width: 60, height: 4)
                                     .frame(maxWidth: .infinity)
                                     .frame(height: 35, alignment: .top)
-                                    .offset(y: -3)
+                                    .offset(y: 7)
                                     .contentShape(Rectangle())
                             }
                             .accessibilityLabel(Text("Cerrar reproductor"))
@@ -97,7 +97,10 @@ struct FullPlayerView: View {
                             .frame(maxWidth: .infinity)
                             .frame(height: 88)
                             .padding(.top, 6)
-                            PlaybackVolumeView().padding(.top, 12)
+                            // The reference screenshots show the system volume row 46pt lower
+                            // on a 390pt-wide iPhone. Keep the entire row aligned.
+                            PlaybackVolumeView()
+                                .padding(.top, 12 + 46 * min(1, geo.size.width / 390))
                             HStack {
                                 Button { cycleRepeat() } label: {
                                     Image(systemName: player.repeatMode == .one ? "repeat.1" : "repeat")
@@ -116,9 +119,9 @@ struct FullPlayerView: View {
                                     .frame(maxWidth: .infinity)
                                     .accessibilityLabel(Text("AirPlay"))
                             }.font(.system(size: 23, weight: .medium))
-                                .padding(.top, 32)
+                                .padding(.top, 32 - 16 * min(1, geo.size.width / 390))
                         }
-                        .padding(.horizontal, max(24, geo.size.width * 0.08)).padding(.bottom, 14)
+                        .padding(.horizontal, max(24, geo.size.width * 0.08)).padding(.bottom, 8)
                         .frame(minHeight: geo.size.height, alignment: .top)
                     }
                 } else {

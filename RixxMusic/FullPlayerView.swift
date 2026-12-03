@@ -32,9 +32,13 @@ struct FullPlayerView: View {
                             .accessibilityLabel(Text("Cerrar reproductor"))
                             .simultaneousGesture(dismissDrag)
                             let side = max(100, min(geo.size.width * 0.86, geo.size.height * 0.43))
+                            // Enlarge artwork visually while retaining the original layout footprint
+                            // so metadata, bars, buttons and footer do not move.
+                            let artworkSide = max(side, min(geo.size.width * (340.0 / 390.0), geo.size.height * 0.46))
                             ArtworkView(song.artworkData, cornerRadius: 16)
-                                .frame(width: side, height: side)
+                                .frame(width: artworkSide, height: artworkSide)
                                 .shadow(color: .black.opacity(0.28), radius: 20, y: 10)
+                                .frame(width: side, height: side, alignment: .center)
                                 .padding(.top, 2)
                                 .padding(.bottom, 28)
                                 .contentShape(Rectangle())
@@ -89,17 +93,17 @@ struct FullPlayerView: View {
                                 .padding(.top, 28)
                             HStack(spacing: max(12, min(64, geo.size.width * 0.26 - 48))) {
                                 Button { player.previous() } label: {
-                                    Image(systemName: "backward.fill").font(.system(size: 27))
+                                    Image(systemName: "backward.fill").font(.system(size: 29))
                                         .frame(width: 48, height: 48).contentShape(Rectangle())
                                 }
                                 .accessibilityLabel(Text("Anterior"))
                                 Button { player.toggle() } label: {
-                                    Image(systemName: player.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 36))
+                                    Image(systemName: player.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 40))
                                         .frame(width: 48, height: 48).contentShape(Rectangle())
                                 }
                                 .accessibilityLabel(Text(player.isPlaying ? "Pausar" : "Reproducir"))
                                 Button { player.next() } label: {
-                                    Image(systemName: "forward.fill").font(.system(size: 27))
+                                    Image(systemName: "forward.fill").font(.system(size: 29))
                                         .frame(width: 48, height: 48).contentShape(Rectangle())
                                 }
                                 .accessibilityLabel(Text("Siguiente"))

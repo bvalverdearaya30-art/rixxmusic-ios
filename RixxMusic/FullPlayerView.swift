@@ -96,6 +96,10 @@ struct FullPlayerView: View {
                             }
                             .frame(maxWidth: .infinity)
                             .frame(height: 88)
+                            // Center the transport icons between the two track centerlines.
+                            // Offset only the transport row; preserve both bars' layout positions.
+                            .offset(y: (12 + 46 * min(1, geo.size.width / 390) - 6 - 2
+                                - UIFont.preferredFont(forTextStyle: .caption2).lineHeight) / 2)
                             .padding(.top, 6)
                             // The reference screenshots show the system volume row 46pt lower
                             // on a 390pt-wide iPhone. Keep the entire row aligned.

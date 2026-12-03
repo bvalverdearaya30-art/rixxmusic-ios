@@ -107,9 +107,8 @@ struct ContentView: View {
 
     @ViewBuilder
     private func tabContent(for tab: RootTab) -> some View {
-        // Reserve scroll space without creating an opaque footer behind the glass.
-        // A single outer container keeps the player present at every navigation depth.
-        ZStack {
+        // Keep the scroll viewport physically above the player at every navigation depth.
+        VStack(spacing: 0) {
             Group {
                 switch tab {
                 case .playlists:
@@ -126,16 +125,19 @@ struct ContentView: View {
                     RootScreen(title: L("settings")) { SettingsView() }
                 }
             }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipped()
             if player.currentSong != nil {
                 MiniPlayer()
                     .frame(maxWidth: .infinity)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 4)
+                    .background(Color(uiColor: .systemBackground))
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(uiColor: .systemBackground))
     }
 
     private var colorScheme: ColorScheme? {

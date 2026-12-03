@@ -23,9 +23,10 @@ struct FullPlayerView: View {
                     ScrollView(showsIndicators: false) {
                         VStack(spacing: 0) {
                             Button { player.showFullPlayer = false } label: {
-                                Capsule().fill(Color.white.opacity(0.48)).frame(width: 34, height: 5)
+                                Capsule().fill(Color.white.opacity(0.40)).frame(width: 36, height: 4)
                                     .frame(maxWidth: .infinity)
-                                    .frame(height: 25)
+                                    .frame(height: 28, alignment: .top)
+                                    .padding(.top, 7)
                                     .contentShape(Rectangle())
                             }
                             .accessibilityLabel(Text("Cerrar reproductor"))
@@ -34,12 +35,12 @@ struct FullPlayerView: View {
                             ArtworkView(song.artworkData, cornerRadius: 16)
                                 .frame(width: side, height: side)
                                 .shadow(color: .black.opacity(0.28), radius: 20, y: 10)
-                                .padding(.top, 8)
-                                .padding(.bottom, 20)
+                                .padding(.top, 2)
+                                .padding(.bottom, 28)
                                 .contentShape(Rectangle())
                                 .simultaneousGesture(dismissDrag)
-                            HStack(spacing: 12) {
-                                VStack(alignment: .leading, spacing: 4) {
+                            HStack(alignment: .center, spacing: 8) {
+                                VStack(alignment: .leading, spacing: 2) {
                                     MarqueeSongTitle(text: song.displayTitle)
                                         .id(song.id)
                                     MarqueeArtistName(text: song.displayArtist)
@@ -48,9 +49,12 @@ struct FullPlayerView: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 Button { store.toggleFavorite(song.id) } label: {
                                     Image(systemName: store.isFavorite(song.id) ? "star.fill" : "star")
-                                        .font(.system(size: 18, weight: .semibold))
-                                        .foregroundColor(.white.opacity(store.isFavorite(song.id) ? 1 : 0.72))
-                                        .frame(width: 36, height: 36).background(.white.opacity(0.17), in: Circle())
+                                        .font(.system(size: 17, weight: .semibold))
+                                        .foregroundColor(.white)
+                                        .frame(width: 30, height: 30)
+                                        .background(.white.opacity(0.14), in: Circle())
+                                        .frame(width: 44, height: 44)
+                                        .contentShape(Rectangle())
                                 }.accessibilityLabel(Text(L("favorites")))
                                 Menu {
                                     Button { showEqualizer = true } label: { Label("Ecualizador", systemImage: "slider.vertical.3") }
@@ -63,11 +67,15 @@ struct FullPlayerView: View {
                                         }
                                     }
                                 } label: {
-                                    Image(systemName: "ellipsis").font(.system(size: 18, weight: .bold))
-                                        .frame(width: 36, height: 36).background(.white.opacity(0.17), in: Circle())
+                                    Image(systemName: "ellipsis").font(.system(size: 16, weight: .semibold))
+                                        .foregroundColor(.white)
+                                        .frame(width: 30, height: 30)
+                                        .background(.white.opacity(0.14), in: Circle())
+                                        .frame(width: 44, height: 44)
+                                        .contentShape(Rectangle())
                                 }.accessibilityLabel(Text("Más opciones"))
                             }
-                            PlaybackProgressView(clock: player.clock, player: player).id(song.id).padding(.top, 22)
+                            PlaybackProgressView(clock: player.clock, player: player).id(song.id).padding(.top, 28)
                             HStack(spacing: max(12, min(64, geo.size.width * 0.26 - 48))) {
                                 Button { player.previous() } label: {
                                     Image(systemName: "backward.fill").font(.system(size: 24))
@@ -200,8 +208,8 @@ struct FullPlayerView: View {
 private struct MarqueeSongTitle: View {
     let text: String
 
-    private let font = UIFont.systemFont(ofSize: 17, weight: .semibold)
-    private let swiftUIFont = Font.system(size: 17, weight: .semibold)
+    private let font = UIFont.systemFont(ofSize: 18, weight: .semibold)
+    private let swiftUIFont = Font.system(size: 18, weight: .semibold)
 
     var body: some View {
         MarqueeText(
@@ -209,9 +217,9 @@ private struct MarqueeSongTitle: View {
             font: swiftUIFont,
             measurementFont: font,
             color: .white,
-            lineLimit: 2,
-            lineHeight: font.lineHeight,
-            scrollingHeight: font.lineHeight * 2
+            lineLimit: 1,
+            lineHeight: 23,
+            scrollingHeight: 23
         )
     }
 }
@@ -219,19 +227,19 @@ private struct MarqueeSongTitle: View {
 private struct MarqueeArtistName: View {
     let text: String
 
-    private let font = UIFont.systemFont(ofSize: 19)
+    private let font = UIFont.systemFont(ofSize: 17)
 
     var body: some View {
         MarqueeText(
             text: text,
-            font: .system(size: 19),
+            font: .system(size: 17),
             measurementFont: font,
-            color: .white.opacity(0.75),
+            color: .white.opacity(0.65),
             lineLimit: 1,
-            lineHeight: 24,
-            scrollingHeight: 24
+            lineHeight: 22,
+            scrollingHeight: 22
         )
-        .frame(height: 24, alignment: .leading)
+        .frame(height: 22, alignment: .leading)
     }
 }
 
@@ -244,6 +252,7 @@ private struct MarqueeText: View {
     let lineHeight: CGFloat
     let scrollingHeight: CGFloat
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var availableWidth: CGFloat = 0
     @State private var offset: CGFloat = 0
 
@@ -252,7 +261,7 @@ private struct MarqueeText: View {
     private var textWidth: CGFloat {
         (text as NSString).size(withAttributes: [.font: measurementFont]).width
     }
-    private var shouldScroll: Bool { availableWidth > 0 && textWidth > availableWidth }
+    private var shouldScroll: Bool { !reduceMotion && availableWidth > 0 && textWidth > availableWidth }
 
     var body: some View {
         Group {
@@ -276,6 +285,7 @@ private struct MarqueeText: View {
                     .lineLimit(lineLimit)
             }
         }
+        .frame(height: scrollingHeight, alignment: .leading)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
             GeometryReader { geometry in

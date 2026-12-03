@@ -527,15 +527,19 @@ private struct PlaylistDuplicatesView: View {
             return i
         }
         func join(_ a: Int, _ b: Int) {
+            let artist = SongArtistCredits.normalized(songs[a].artist)
+            guard !artist.isEmpty, artist == SongArtistCredits.normalized(songs[b].artist) else { return }
             let x = root(a), y = root(b)
             if x != y { parent[y] = x }
         }
         var hashes: [String: Int] = [:]
         var metadata: [String: [Int]] = [:]
         for (i, song) in songs.enumerated() {
-            if !song.fileHash.isEmpty {
-                if let previous = hashes[song.fileHash] { join(previous, i) }
-                else { hashes[song.fileHash] = i }
+            let artistKey = SongArtistCredits.normalized(song.artist)
+            if !song.fileHash.isEmpty && !artistKey.isEmpty {
+                let hashKey = artistKey + "\u{001F}" + song.fileHash
+                if let previous = hashes[hashKey] { join(previous, i) }
+                else { hashes[hashKey] = i }
             }
             let title = SongArtistCredits.normalized(song.title)
             let artist = SongArtistCredits.normalized(song.artist)
@@ -557,10 +561,11 @@ private struct PlaylistDuplicatesView: View {
         for (i, song) in songs.enumerated() {
             let words = titleWords(song.title)
             let compact = words.joined(separator: " ")
-            guard !compact.isEmpty else { continue }
-            titles[compact, default: []].append(i)
+            let artist = SongArtistCredits.normalized(song.artist)
+            guard !compact.isEmpty, !artist.isEmpty else { continue }
+            titles[artist + "\u{001F}" + compact, default: []].append(i)
             if words.count >= 2 {
-                let key = words.prefix(2).joined(separator: " ")
+                let key = artist + "\u{001F}" + words.prefix(2).joined(separator: " ")
                 prefixes[key, default: []].append(i)
             }
         }
@@ -572,7 +577,7 @@ private struct PlaylistDuplicatesView: View {
         for (title, bucket) in titles {
             guard let first = bucket.first else { continue }
             for i in bucket.dropFirst() { join(first, i) }
-            if title.count >= 5 {
+            if (title.split(separator: "\u{001F}").last?.count ?? 0) >= 5 {
                 let shorter = String(title.dropLast()).trimmingCharacters(in: .whitespaces)
                 if let other = titles[shorter]?.first { join(first, other) }
             }
@@ -598,7 +603,7 @@ private struct PlaylistDuplicatesView: View {
                     Text("No se encontraron canciones duplicadas").foregroundColor(.secondary)
                 } else {
                     ForEach(matches.indices, id: \.self) { index in
-                        Section(header: Text(matches[index][0].displayTitle)) {
+                        Section(header: Text(matches[index][0].displayTitle + " · " + matches[index][0].displayArtist)) {
                             ForEach(matches[index]) { song in
                                 HStack {
                                     Button {
@@ -623,8 +628,27 @@ private struct PlaylistDuplicatesView: View {
                             }
                         }
                     }
-                    Button("Eliminar de archivos y de playlists", role: .destructive) { confirmingFiles = true }
+                }
+            }
+            .safeAreaInset(edge: .bottom) {
+                if !matches.isEmpty {
+                    VStack(spacing: 8) {
+                        Text("\(selected.count) canciones seleccionadas")
+                            .font(.caption).foregroundColor(.secondary)
+                        if matches.contains(where: { group in group.allSatisfy { selected.contains($0.id) } }) {
+                            Text("Conserva al menos una canción de cada grupo.")
+                                .font(.caption).foregroundColor(.secondary)
+                        }
+                        Button(role: .destructive) { confirmingFiles = true } label: {
+                            Label("Eliminar de archivos y de playlists", systemImage: "trash")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.red)
                         .disabled(selected.isEmpty || matches.contains { group in group.allSatisfy { selected.contains($0.id) } } || store.isImporting)
+                    }
+                    .padding()
+                    .background(.regularMaterial)
                 }
             }
             .navigationTitle("Duplicados")

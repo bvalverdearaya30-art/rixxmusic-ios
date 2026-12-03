@@ -218,14 +218,18 @@ final class LibraryStore: ObservableObject {
         // Keep folder permissions alive until all child files have been copied.
         let scoped = urls.filter { $0.startAccessingSecurityScopedResource() }
         DispatchQueue.global(qos: .userInitiated).async {
-            var (songs, bookmarks, externalSourceIDs, summary) = self.prepareImport(
-                urls,
-                existingSongs: existingSongs,
-                existingHashes: existingHashes, replacing: false
-            )
+            var summary = ImportSummary()
+            let names = Set(existingSongs.map { $0.originalName.lowercased() })
+            for url in urls {
+                autoreleasepool {
+                    if names.contains(url.lastPathComponent.lowercased()) || self.fileHash(url).map({ existingHashes.contains($0) }) == true {
+                        summary.duplicates += 1
+                    }
+                }
+            }
+            var choice = 0
             if summary.duplicates > 0 {
                 let gate = DispatchSemaphore(value: 0)
-                var choice = 0
                 let count = summary.duplicates
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
                     let alert = UIAlertController(title: "Canciones duplicadas", message: "\(count) coincidencias. ¿Reemplazar las canciones existentes?", preferredStyle: .alert)
@@ -237,58 +241,52 @@ final class LibraryStore: ObservableObject {
                     presenter.present(alert, animated: true)
                 }
                 gate.wait()
-                if choice != 0 {
-                    for song in songs { try? FileManager.default.removeItem(at: song.fileURL(self.musicDirectory)) }
-                    if choice == 1 {
-                        (songs, bookmarks, externalSourceIDs, summary) = self.prepareImport(urls, existingSongs: existingSongs, existingHashes: existingHashes, replacing: true)
-                    } else {
-                        songs = []; bookmarks = [:]; externalSourceIDs = []; summary = ImportSummary()
+            }
+            summary = ImportSummary()
+            if choice != 2 {
+                var offset = 0
+                while offset < urls.count {
+                    let end = min(offset + 20, urls.count)
+                    let batch = Array(urls[offset..<end])
+                    let current = DispatchQueue.main.sync { self.library.songs }
+                    autoreleasepool {
+                        let (songs, bookmarks, externalIDs, result) = self.prepareImport(batch, existingSongs: current, existingHashes: Set(current.map { $0.fileHash }), replacing: choice == 1)
+                        summary.imported += result.imported
+                        summary.replaced += result.replaced
+                        summary.duplicates += result.duplicates
+                        summary.failures.append(contentsOf: result.failures)
+                        summary.songIDs.append(contentsOf: result.songIDs)
+                        DispatchQueue.main.sync {
+                            var updated = self.library.songs
+                            var indices = Dictionary(updated.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { first, _ in first })
+                            var oldFiles: [URL] = []
+                            for song in songs {
+                                if let index = indices[song.id] {
+                                    oldFiles.append(updated[index].fileURL(self.musicDirectory))
+                                    updated[index] = song
+                                    self.sourceBookmarks.removeValue(forKey: song.id)
+                                    self.externalSourceSongIDs.remove(song.id)
+                                } else {
+                                    indices[song.id] = updated.count
+                                    updated.append(song)
+                                }
+                            }
+                            self.library.songs = updated
+                            self.sourceBookmarks.merge(bookmarks, uniquingKeysWith: { _, new in new })
+                            self.externalSourceSongIDs.formUnion(externalIDs)
+                            do { try self.persistSourceAccess() } catch { summary.failures.append(error.localizedDescription) }
+                            self.save()
+                            self.libraryWriteQueue.sync {}
+                            for url in oldFiles { try? FileManager.default.removeItem(at: url) }
+                        }
                     }
+                    offset = end
                 }
             }
             scoped.forEach { $0.stopAccessingSecurityScopedResource() }
             DispatchQueue.main.async {
-                var completedSummary = summary
-                if !songs.isEmpty {
-                    var updated = self.library.songs
-                    var indices = Dictionary(updated.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { first, _ in first })
-                    for song in songs {
-                        if let index = indices[song.id] {
-                            updated[index] = song
-                            self.sourceBookmarks.removeValue(forKey: song.id)
-                            self.externalSourceSongIDs.remove(song.id)
-                        } else {
-                            indices[song.id] = updated.count
-                            updated.append(song)
-                        }
-                    }
-                    self.library.songs = updated
-                }
-                if !bookmarks.isEmpty || !externalSourceIDs.isEmpty {
-                    let previousBookmarks = self.sourceBookmarks
-                    let previousExternalSourceIDs = self.externalSourceSongIDs
-                    self.sourceBookmarks.merge(bookmarks, uniquingKeysWith: { _, new in new })
-                    self.externalSourceSongIDs.formUnion(externalSourceIDs)
-                    do {
-                        try self.persistSourceAccess()
-                    } catch {
-                        self.sourceBookmarks = previousBookmarks
-                        self.externalSourceSongIDs = previousExternalSourceIDs
-                        completedSummary.failures.append(
-                            "\(L("metadata_bookmark_persistence_failed")) \(error.localizedDescription)"
-                        )
-                    }
-                }
-                if !songs.isEmpty {
-                    self.save()
-                    self.libraryWriteQueue.sync {}
-                    let replaced = Set(songs.map { $0.id })
-                    for old in existingSongs where replaced.contains(old.id) {
-                        try? FileManager.default.removeItem(at: old.fileURL(self.musicDirectory))
-                    }
-                }
                 self.isImporting = false
-                completion(completedSummary)
+                completion(summary)
             }
         }
     }

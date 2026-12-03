@@ -377,23 +377,30 @@ struct SongRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(alignment: albumTrackNumber == nil ? .center : .top, spacing: 12) {
             Button {
                 if let onPlay { onPlay(currentSong) }
                 else { player.play(song: currentSong, context: context) }
             } label: {
-                HStack(spacing: 12) {
+                HStack(alignment: albumTrackNumber == nil ? .center : .firstTextBaseline,
+                       spacing: albumTrackNumber == nil ? 12 : 6) {
                     if let albumTrackNumber {
-                        HStack(spacing: 8) {
+                        // Align the track number with the title's first baseline,
+                        // not the vertical center of the two-line metadata block.
+                        HStack(alignment: .firstTextBaseline, spacing: 12) {
                             Circle()
                                 .fill(MusicTypography.secondaryGray)
                                 .frame(width: 6, height: 6)
+                                .alignmentGuide(.firstTextBaseline) { dimensions in
+                                    dimensions[VerticalAlignment.center] + 5
+                                }
                                 .accessibilityHidden(true)
                             Text(String(currentSong.track > 0 ? currentSong.track : albumTrackNumber))
-                                .font(MusicTypography.listArtistFont)
+                                .font(MusicTypography.listTitleFont)
                                 .monospacedDigit()
                                 .foregroundColor(MusicTypography.secondaryGray)
-                                .frame(minWidth: 23, alignment: .leading)
+                                .fixedSize(horizontal: true, vertical: false)
+                                .frame(minWidth: 18, alignment: .leading)
                         }
                     } else {
                         ArtworkView(currentSong.artworkData).frame(width: 48, height: 48)
@@ -428,6 +435,7 @@ struct SongRow: View {
             } label: {
                 Image(systemName: "ellipsis")
                     .foregroundColor(albumTrackNumber != nil ? MusicTypography.secondaryGray : .accentColor)
+                    .frame(height: albumTrackNumber != nil ? UIFont.systemFont(ofSize: 17, weight: .medium).lineHeight : nil)
                     .padding(.leading, 4)
             }
         }

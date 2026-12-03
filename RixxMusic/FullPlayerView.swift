@@ -23,10 +23,10 @@ struct FullPlayerView: View {
                     ScrollView(showsIndicators: false) {
                         VStack(spacing: 0) {
                             Button { player.showFullPlayer = false } label: {
-                                Capsule().fill(Color.white.opacity(0.40)).frame(width: 36, height: 4)
+                                Capsule().fill(Color.white.opacity(0.50)).frame(width: 48, height: 5)
                                     .frame(maxWidth: .infinity)
-                                    .frame(height: 28, alignment: .top)
-                                    .padding(.top, 7)
+                                    .frame(height: 35, alignment: .top)
+                                    .offset(y: -3)
                                     .contentShape(Rectangle())
                             }
                             .accessibilityLabel(Text("Cerrar reproductor"))
@@ -49,10 +49,10 @@ struct FullPlayerView: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 Button { store.toggleFavorite(song.id) } label: {
                                     Image(systemName: store.isFavorite(song.id) ? "star.fill" : "star")
-                                        .font(.system(size: 17, weight: .semibold))
-                                        .foregroundColor(.white)
-                                        .frame(width: 30, height: 30)
-                                        .background(.white.opacity(0.14), in: Circle())
+                                        .font(.system(size: 19, weight: .medium))
+                                        .foregroundStyle(.white)
+                                        .frame(width: 32, height: 32)
+                                        .background(.thinMaterial, in: Circle())
                                         .frame(width: 44, height: 44)
                                         .contentShape(Rectangle())
                                 }.accessibilityLabel(Text(L("favorites")))
@@ -67,10 +67,11 @@ struct FullPlayerView: View {
                                         }
                                     }
                                 } label: {
-                                    Image(systemName: "ellipsis").font(.system(size: 16, weight: .semibold))
-                                        .foregroundColor(.white)
-                                        .frame(width: 30, height: 30)
-                                        .background(.white.opacity(0.14), in: Circle())
+                                    Image(systemName: "ellipsis.circle.fill")
+                                        .font(.system(size: 32, weight: .regular))
+                                        .symbolRenderingMode(.palette)
+                                        .foregroundStyle(.white, .white.opacity(0.16))
+                                        .frame(width: 32, height: 32)
                                         .frame(width: 44, height: 44)
                                         .contentShape(Rectangle())
                                 }.accessibilityLabel(Text("Más opciones"))
@@ -208,8 +209,8 @@ struct FullPlayerView: View {
 private struct MarqueeSongTitle: View {
     let text: String
 
-    private let font = UIFont.systemFont(ofSize: 18, weight: .semibold)
-    private let swiftUIFont = Font.system(size: 18, weight: .semibold)
+    private let font = UIFont.systemFont(ofSize: 20, weight: .semibold)
+    private let swiftUIFont = Font.system(size: 20, weight: .semibold, design: .default)
 
     var body: some View {
         MarqueeText(
@@ -227,14 +228,14 @@ private struct MarqueeSongTitle: View {
 private struct MarqueeArtistName: View {
     let text: String
 
-    private let font = UIFont.systemFont(ofSize: 17)
+    private let font = UIFont.systemFont(ofSize: 19, weight: .regular)
 
     var body: some View {
         MarqueeText(
             text: text,
-            font: .system(size: 17),
+            font: .system(size: 19, weight: .regular, design: .default),
             measurementFont: font,
-            color: .white.opacity(0.65),
+            color: .white.opacity(0.70),
             lineLimit: 1,
             lineHeight: 22,
             scrollingHeight: 22

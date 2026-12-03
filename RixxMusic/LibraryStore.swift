@@ -134,6 +134,35 @@ final class LibraryStore: ObservableObject {
         UserDefaults.standard.set(settings.language.rawValue, forKey: "petal.language")
         UserDefaults.standard.set(settings.accentColorID, forKey: "petal.accentColorID")
         repairImportedMetadata()
+        migrateVerifiedCopies()
+    }
+
+
+    private func migrateVerifiedCopies() {
+        // Only discard an old copy if the original is accessible and byte-identical.
+        var changed = false
+        for i in library.songs.indices {
+            var song = library.songs[i]
+            let local = song.fileURL(musicDirectory)
+            guard FileManager.default.fileExists(atPath: local.path),
+                  let bookmark = sourceBookmarks[song.id] ?? song.sourceBookmarkData else { continue }
+            var stale = false
+            guard let source = try? URL(resolvingBookmarkData: bookmark, options: [], relativeTo: nil, bookmarkDataIsStale: &stale),
+                  source.startAccessingSecurityScopedResource() else { continue }
+            defer { source.stopAccessingSecurityScopedResource() }
+            guard source.standardizedFileURL.resolvingSymlinksInPath() != local.standardizedFileURL.resolvingSymlinksInPath(),
+                  let originalHash = fileHash(source), let localHash = fileHash(local),
+                  originalHash == localHash else { continue }
+            song.sourceBookmarkData = bookmark
+            song.fileHash = originalHash
+            library.songs[i] = song
+            // Persist the playable reference before removing any audio.
+            guard let data = try? encoder.encode(library),
+                  (try? data.write(to: libraryURL, options: .atomic)) != nil else { continue }
+            do { try FileManager.default.removeItem(at: local); changed = true }
+            catch { NSLog("Unable to remove verified internal copy: %@", error.localizedDescription) }
+        }
+        if changed { save() }
     }
 
     private func repairImportedMetadata() {
@@ -366,32 +395,23 @@ final class LibraryStore: ObservableObject {
                 }
                 continue
             }
-            var sourceBookmark: Data?
             let songID = existing?.id ?? UUID().uuidString
-            if ext == "mp3" {
-                do {
-                    sourceBookmark = try source.bookmarkData(
-                        options: [],
-                        includingResourceValuesForKeys: nil,
-                        relativeTo: nil
-                    )
-                } catch {
-                    summary.failures.append(
-                        "\(source.lastPathComponent): \(L("metadata_bookmark_creation_failed")) \(error.localizedDescription)"
-                    )
-                }
-            }
-            let fileName = UUID().uuidString + "." + ext
-            let destination = musicDirectory.appendingPathComponent(fileName)
+            let bookmark: Data
             do {
-                try FileManager.default.copyItem(at: source, to: destination)
+                bookmark = try source.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil)
+                var stale = false
+                let resolved = try URL(resolvingBookmarkData: bookmark, options: [], relativeTo: nil, bookmarkDataIsStale: &stale)
+                guard resolved.startAccessingSecurityScopedResource() else {
+                    throw LibraryStoreError.sourcePermissionDenied(source.lastPathComponent)
+                }
+                resolved.stopAccessingSecurityScopedResource()
             } catch {
-                summary.failures.append("\(source.lastPathComponent): \(error.localizedDescription)")
+                summary.failures.append(source.lastPathComponent + ": " + error.localizedDescription)
                 continue
             }
-            let meta = MetadataReader.extract(url: destination)
-            let folder = source.lastPathComponent.contains("/") ? source.deletingLastPathComponent().lastPathComponent : L("import")
-            let bookmark = try? source.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil)
+            let fileName = UUID().uuidString + "." + ext
+            let meta = incoming
+            let folder = source.deletingLastPathComponent().lastPathComponent
             let song = Song(
                 id: songID,
                 title: meta.title.isEmpty ? source.deletingPathExtension().lastPathComponent : meta.title,
@@ -415,12 +435,8 @@ final class LibraryStore: ObservableObject {
             if includedSongIDs.insert(songID).inserted {
                 summary.songIDs.append(songID)
             }
-            if let sourceBookmark {
-                bookmarks[songID] = sourceBookmark
-            }
-            if ext == "mp3" {
-                externalSourceIDs.insert(songID)
-            }
+            bookmarks[songID] = bookmark
+            externalSourceIDs.insert(songID)
             seen.insert(hash)
             if existing != nil { replacedIDs.insert(songID); summary.replaced += 1 } else { summary.imported += 1 }
         }
@@ -534,7 +550,17 @@ final class LibraryStore: ObservableObject {
         updatedSong.dateModified = Date().timeIntervalSince1970
         var updateResult = MetadataUpdateResult(tags: nil, sourceWriteError: nil, updatedExternalOriginal: false)
 
-        if updatedSong.fileName.lowercased().hasSuffix(".mp3") {
+        if updatedSong.fileName.lowercased().hasSuffix(".mp3"),
+           !FileManager.default.fileExists(atPath: updatedSong.fileURL(musicDirectory).path) {
+            guard let bookmark = sourceBookmarks[updatedSong.id] ?? updatedSong.sourceBookmarkData else {
+                throw LibraryStoreError.sourceBookmarkMissing(updatedSong.originalName)
+            }
+            let original = try writeOriginalMP3UsingBookmarkData(bookmark, song: updatedSong)
+            updatedSong.fileHash = original.fileHash
+            updatedSong.extraMetadata = original.tags.text
+            updatedSong.sourceBookmarkData = sourceBookmarks[updatedSong.id] ?? bookmark
+            updateResult = MetadataUpdateResult(tags: original.tags, sourceWriteError: nil, updatedExternalOriginal: true)
+        } else if updatedSong.fileName.lowercased().hasSuffix(".mp3") {
             let localTags = try ID3TagWriter.write(url: updatedSong.fileURL(musicDirectory), song: updatedSong)
             updatedSong.extraMetadata = localTags.text
             updateResult = MetadataUpdateResult(tags: localTags, sourceWriteError: nil, updatedExternalOriginal: false)

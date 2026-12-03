@@ -512,6 +512,8 @@ private struct PlaylistDuplicatesView: View {
     let playlistID: String
     @State private var selected = Set<String>()
     @State private var confirming = false
+    @State private var confirmingFiles = false
+    @State private var deletionMessage = ""
 
     private var songs: [Song] {
         guard let playlist = store.library.playlists.first(where: { $0.id == playlistID }) else { return [] }
@@ -591,6 +593,8 @@ private struct PlaylistDuplicatesView: View {
                     }
                     Button("Quitar seleccionadas de la playlist", role: .destructive) { confirming = true }
                         .disabled(selected.isEmpty || matches.contains { group in group.allSatisfy { selected.contains($0.id) } })
+                    Button("Eliminar de Archivos", role: .destructive) { confirmingFiles = true }
+                        .disabled(selected.isEmpty || matches.contains { group in group.allSatisfy { selected.contains($0.id) } } || store.isImporting)
                 }
             }
             .navigationTitle("Duplicados")
@@ -609,6 +613,31 @@ private struct PlaylistDuplicatesView: View {
             } message: {
                 Text("Los archivos originales y la biblioteca se conservarán. Las coincidencias por metadatos pueden ser versiones distintas.")
             }
+            .confirmationDialog("¿Eliminar los archivos originales seleccionados?", isPresented: $confirmingFiles, titleVisibility: .visible) {
+                Button("Eliminar definitivamente", role: .destructive) {
+                    let current = groups(songs)
+                    guard !store.isImporting, !current.contains(where: { group in group.allSatisfy { selected.contains($0.id) } }) else { return }
+                    let targets = current.flatMap { $0 }.filter { selected.contains($0.id) }
+                    var errors: [String] = []
+                    var deleted = 0
+                    for song in targets {
+                        do {
+                            try store.deleteDuplicateIncludingOriginal(song: song)
+                            deleted += 1
+                        } catch {
+                            errors.append(song.displayTitle + ": " + error.localizedDescription)
+                        }
+                    }
+                    selected.removeAll()
+                    deletionMessage = "Archivos eliminados: \\(deleted)" + (errors.isEmpty ? "" : "\\n\\n" + errors.joined(separator: "\\n"))
+                }
+                Button(L("cancel"), role: .cancel) {}
+            } message: {
+                Text("Se eliminarán los originales de su carpeta de importación, las copias internas y las referencias de todas las playlists. Esta acción no se puede deshacer. Revisa que no sean versiones distintas.")
+            }
+            .alert("Resultado", isPresented: Binding(get: { !deletionMessage.isEmpty }, set: { if !$0 { deletionMessage = "" } })) {
+                Button(L("done"), role: .cancel) { deletionMessage = "" }
+            } message: { Text(deletionMessage) }
         }.navigationViewStyle(.stack)
     }
 }

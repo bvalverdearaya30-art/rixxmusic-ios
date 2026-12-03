@@ -67,8 +67,8 @@ struct FullPlayerView: View {
                                         .frame(width: 36, height: 36).background(.white.opacity(0.17), in: Circle())
                                 }.accessibilityLabel(Text("Más opciones"))
                             }
-                            PlaybackProgressView(clock: player.clock, player: player).id(song.id).padding(.top, 19)
-                            HStack(spacing: 20) {
+                            PlaybackProgressView(clock: player.clock, player: player).id(song.id).padding(.top, 22)
+                            HStack(spacing: max(12, min(64, geo.size.width * 0.26 - 48))) {
                                 Button { player.previous() } label: {
                                     Image(systemName: "backward.fill").font(.system(size: 24))
                                         .frame(width: 48, height: 48).contentShape(Rectangle())
@@ -87,7 +87,8 @@ struct FullPlayerView: View {
                             }
                             .frame(maxWidth: .infinity)
                             .frame(height: 88)
-                            PlaybackVolumeView().padding(.top, 8)
+                            .padding(.top, 6)
+                            PlaybackVolumeView().padding(.top, 12)
                             HStack {
                                 Button { cycleRepeat() } label: {
                                     Image(systemName: player.repeatMode == .one ? "repeat.1" : "repeat")
@@ -105,10 +106,11 @@ struct FullPlayerView: View {
                                     .frame(width: 44, height: 44)
                                     .frame(maxWidth: .infinity)
                                     .accessibilityLabel(Text("AirPlay"))
-                            }.font(.system(size: 23, weight: .medium)).padding(.top, 18)
+                            }.font(.system(size: 23, weight: .medium))
+                                .padding(.top, 32)
                         }
                         .padding(.horizontal, max(24, geo.size.width * 0.08)).padding(.bottom, 14)
-                        .frame(minHeight: geo.size.height, alignment: .center)
+                        .frame(minHeight: geo.size.height, alignment: .top)
                     }
                 } else {
                     VStack(spacing: 16) {

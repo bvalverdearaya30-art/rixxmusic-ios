@@ -90,6 +90,7 @@ struct ContentView: View {
                 .tabItem { Label(RootTab.settings.title, systemImage: RootTab.settings.icon) }
                 .tag(RootTab.settings)
         }
+        .toolbarBackground(.hidden, for: .tabBar)
     }
 
     private var tabSelection: Binding<RootTab> {
@@ -128,11 +129,6 @@ struct ContentView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if player.currentSong != nil {
-                Color.clear.frame(height: 12).allowsHitTesting(false)
-            }
-        }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if player.currentSong != nil {
                 MiniPlayer()
@@ -402,6 +398,7 @@ struct AlbumLibraryView: View {
                 }
             }
         }
+        .playerScrollClearance()
         .safeAreaInset(edge: .top) {
             if showingSearch {
                 HStack {
@@ -426,6 +423,7 @@ struct AlbumLibraryView: View {
                 searchFocused = false
             }
         }
+        .playerScrollClearance()
         .navigationTitle(L("albums"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -542,6 +540,7 @@ struct AlbumDetailView: View {
                 .listRowSeparator(.hidden)
             }
         }
+        .playerScrollClearance()
         .listStyle(.plain)
         .navigationTitle(album.title)
         .navigationBarTitleDisplayMode(.inline)
@@ -673,6 +672,7 @@ struct SongListView: View {
                 }
             }
         }
+        .playerScrollClearance()
         .safeAreaInset(edge: .top) {
             if showingSearch {
                 HStack {
@@ -694,6 +694,7 @@ struct SongListView: View {
                 searchFocused = false
             }
         }
+        .playerScrollClearance()
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -756,6 +757,7 @@ struct GroupedListView: View {
                 }
             }
         }
+        .playerScrollClearance()
         .safeAreaInset(edge: .top) {
             if showingSearch {
                 HStack {
@@ -777,6 +779,7 @@ struct GroupedListView: View {
                 searchFocused = false
             }
         }
+        .playerScrollClearance()
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -989,6 +992,7 @@ struct GlobalSearchView: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 18)
             }
+            .playerScrollClearance()
         }
         .onAppear {
             focusSearchIfActive()
@@ -1195,6 +1199,7 @@ private struct ArtistDetailView: View {
             }
 
         }
+        .playerScrollClearance()
         .listStyle(.plain)
         .navigationTitle(artist.name)
         .navigationBarTitleDisplayMode(.inline)
@@ -1284,6 +1289,25 @@ private struct SearchView: View {
                 Text(L("no_results")).foregroundColor(.secondary)
             }
         }
+        .playerScrollClearance()
         .navigationTitle(L("search"))
+    }
+}
+
+
+private struct PlayerScrollClearance: ViewModifier {
+    @EnvironmentObject private var player: AudioEngine
+    func body(content: Content) -> some View {
+        if #available(iOS 17.0, *) {
+            content.contentMargins(.bottom, player.currentSong == nil ? 0 : 88, for: .scrollContent)
+        } else {
+            content
+        }
+    }
+}
+
+extension View {
+    func playerScrollClearance() -> some View {
+        modifier(PlayerScrollClearance())
     }
 }

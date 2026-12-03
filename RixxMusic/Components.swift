@@ -108,6 +108,8 @@ struct MiniPlayer: View {
     @EnvironmentObject var player: AudioEngine
     var onOpenFullPlayer: (() -> Void)? = nil
     var usesSystemAccessoryGlass = false
+    // Used only by the closing morph, which animates its own artwork into this slot.
+    var transitionArtworkHidden = false
 
     var body: some View {
         Group {
@@ -121,6 +123,7 @@ struct MiniPlayer: View {
                             ArtworkView(song.artworkData, cornerRadius: 10)
                                 .frame(width: 40, height: 40)
                                 .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.primary.opacity(0.08), lineWidth: 1))
+                                .opacity(transitionArtworkHidden ? 0 : 1)
 
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(song.displayTitle)

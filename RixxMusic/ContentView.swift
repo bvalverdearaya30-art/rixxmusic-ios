@@ -48,10 +48,19 @@ private struct LibraryTabIcon: View {
     }
 }
 
+private struct MiniPlayerBoundsKey: PreferenceKey {
+    static var defaultValue: CGRect = .zero
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
+        let next = nextValue()
+        if !next.isEmpty { value = next }
+    }
+}
+
 struct ContentView: View {
     @EnvironmentObject var store: LibraryStore
     @EnvironmentObject var player: AudioEngine
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var miniPlayerBounds: CGRect = .zero
     @State private var selectedTab: RootTab = .playlists
     @State private var tabResetIDs: [RootTab: Int] = [:]
 
@@ -70,11 +79,14 @@ struct ContentView: View {
             // Keep the previous tab and mini player visible beneath the interactive
             // full-player sheet instead of covering them with an opaque modal.
             if player.showFullPlayer {
-                FullPlayerView()
+                FullPlayerView(miniPlayerBounds: miniPlayerBounds)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .transition(reduceMotion ? .opacity : .move(edge: .bottom))
                     .zIndex(1)
             }
+        }
+        .onPreferenceChange(MiniPlayerBoundsKey.self) { bounds in
+            if !bounds.isEmpty { miniPlayerBounds = bounds }
         }
         .animation(reduceMotion ? nil : .spring(response: 0.36, dampingFraction: 0.92), value: player.showFullPlayer)
         .preferredColorScheme(colorScheme)
@@ -146,6 +158,13 @@ struct ContentView: View {
             if player.currentSong != nil {
                 MiniPlayer()
                     .frame(maxWidth: .infinity)
+                    .background {
+                        GeometryReader { geometry in
+                            Color.clear.preference(key: MiniPlayerBoundsKey.self,
+                                value: selectedTab == tab ? geometry.frame(in: .global) : .zero)
+                        }
+                    }
+                    .opacity(player.showFullPlayer ? 0 : 1)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 4)
             }

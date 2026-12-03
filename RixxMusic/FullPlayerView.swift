@@ -8,7 +8,13 @@ struct FullPlayerView: View {
     @EnvironmentObject var player: AudioEngine
     @EnvironmentObject var store: LibraryStore
     @State private var showQueue = false
+    var miniPlayerBounds: CGRect = .zero
     @State private var dismissOffset: CGFloat = 0
+    @State private var panelBounds: CGRect = .zero
+    @State private var artworkBounds: CGRect = .zero
+    @State private var collapse: PlayerCollapseGeometry?
+    @State private var collapseProgress: CGFloat = 0
+    @Environment(\.colorScheme) private var underlyingColorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showEqualizer = false
     @State private var playlistRequest: PlaylistAddRequest?
@@ -19,12 +25,13 @@ struct FullPlayerView: View {
 
     var body: some View {
         GeometryReader { geo in
-            ZStack {
+            ZStack(alignment: .topLeading) {
+                ZStack {
                 backgroundArtwork
                 if let song {
                     ScrollView(showsIndicators: false) {
                         VStack(spacing: 0) {
-                            Button { player.showFullPlayer = false } label: {
+                            Button { beginDismiss() } label: {
                                 Capsule().fill(Color.white.opacity(0.50)).frame(width: 60, height: 4)
                                     .frame(maxWidth: .infinity)
                                     .frame(height: 35, alignment: .top)
@@ -40,6 +47,13 @@ struct FullPlayerView: View {
                             ArtworkView(song.artworkData, cornerRadius: 16)
                                 .frame(width: artworkSide, height: artworkSide)
                                 .shadow(color: .black.opacity(0.28), radius: 20, y: 10)
+                                .background {
+                                    GeometryReader { artworkGeo in
+                                        Color.clear.preference(key: FullPlayerArtworkBoundsKey.self,
+                                            value: artworkGeo.frame(in: .named("rixx-full-player-artwork")))
+                                    }
+                                }
+                                .opacity(collapse == nil ? 1 : 0)
                                 .frame(width: side, height: side, alignment: .center)
                                 .padding(.top, 2)
                                 .padding(.bottom, 28)
@@ -100,7 +114,7 @@ struct FullPlayerView: View {
                                 }
                                 .accessibilityLabel(Text("Anterior"))
                                 Button { player.toggle() } label: {
-                                    Image(systemName: player.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 40))
+                                    Image(systemName: player.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 44))
                                         .frame(width: 48, height: 48).contentShape(Rectangle())
                                 }
                                 .accessibilityLabel(Text(player.isPlaying ? "Pausar" : "Reproducir"))
@@ -147,7 +161,7 @@ struct FullPlayerView: View {
                     }
                 } else {
                     VStack(spacing: 16) {
-                        Button { player.showFullPlayer = false } label: {
+                        Button { beginDismiss() } label: {
                             Capsule().fill(Color.white.opacity(0.48)).frame(width: 34, height: 5)
                                 .frame(maxWidth: .infinity).frame(height: 44)
                                 .contentShape(Rectangle())
@@ -158,16 +172,32 @@ struct FullPlayerView: View {
                         Spacer()
                     }
                 }
+                }
+                .coordinateSpace(name: "rixx-full-player-artwork")
+                .onPreferenceChange(FullPlayerArtworkBoundsKey.self) { bounds in
+                    if !bounds.isEmpty { artworkBounds = bounds }
+                }
+                .foregroundColor(.white)
+                .buttonStyle(.plain)
+                .environment(\.colorScheme, .dark)
+                .mask {
+                    RoundedRectangle(cornerRadius: min(38, dismissOffset * 0.45), style: .continuous)
+                        .ignoresSafeArea()
+                }
+                .offset(y: collapse.map { $0.card(at: collapseProgress).minY } ?? dismissOffset)
+                .opacity(collapse == nil ? 1 : max(0, 1 - collapseProgress * 2.5))
+
+                if let collapse {
+                    PlayerCollapseOverlay(geometry: collapse, progress: collapseProgress,
+                        underlyingColorScheme: underlyingColorScheme)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
             }
+            .onAppear { panelBounds = geo.frame(in: .global) }
+            .onChange(of: geo.frame(in: .global)) { panelBounds = $0 }
         }
-        .foregroundColor(.white)
-        .buttonStyle(.plain)
-        .environment(\.colorScheme, .dark)
-        .mask {
-            RoundedRectangle(cornerRadius: min(38, dismissOffset * 0.45), style: .continuous)
-                .ignoresSafeArea()
-        }
-        .offset(y: dismissOffset)
+        .allowsHitTesting(collapse == nil)
         .statusBarHidden(false)
         .sheet(isPresented: $showQueue) { QueueView() }
         .sheet(isPresented: $showEqualizer) { NavigationView { EqualizerView().toolbar { ToolbarItem(placement: .confirmationAction) { Button(L("done")) { showEqualizer = false } } } }.navigationViewStyle(.stack) }
@@ -200,7 +230,7 @@ struct FullPlayerView: View {
             .onChanged { value in
                 let y = value.translation.height
                 let x = abs(value.translation.width)
-                guard dismissOffset > 0 || (y > 0 && y > x) else { return }
+                guard collapse == nil, dismissOffset > 0 || (y > 0 && y > x) else { return }
                 var transaction = Transaction()
                 transaction.disablesAnimations = true
                 withTransaction(transaction) {
@@ -213,14 +243,66 @@ struct FullPlayerView: View {
                 let committed = y >= 55 && y > x
                 let flicked = y >= 18 && y > x && value.predictedEndTranslation.height >= 110
                 if committed || flicked {
-                    // The root overlay slides out, starting from the current drag position.
-                    player.showFullPlayer = false
+                    beginDismiss()
                 } else {
                     withAnimation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.86)) {
                         dismissOffset = 0
                     }
                 }
             }
+    }
+
+    private func beginDismiss() {
+        guard collapse == nil else { return }
+        guard !reduceMotion, let song, !panelBounds.isEmpty, !miniPlayerBounds.isEmpty else {
+            player.showFullPlayer = false
+            return
+        }
+
+        let destination = miniPlayerBounds.offsetBy(dx: -panelBounds.minX, dy: -panelBounds.minY)
+        let startY = min(dismissOffset, destination.minY)
+        let side = max(100, min(panelBounds.width * 0.86, panelBounds.height * 0.43))
+        let artSide = max(side, min(panelBounds.width * (340.0 / 390.0), panelBounds.height * 0.46))
+        let fallbackArtwork = CGRect(x: (panelBounds.width - artSide) / 2,
+            y: 37 + (side - artSide) / 2, width: artSide, height: artSide)
+        let geometry = PlayerCollapseGeometry(
+            startCard: CGRect(x: 0, y: startY, width: panelBounds.width, height: panelBounds.height),
+            endCard: destination,
+            startArtwork: artworkBounds.isEmpty ? fallbackArtwork : artworkBounds,
+            artwork: ArtworkCache.shared.image(song.artworkData, pixels: 1000),
+            backdrop: ArtworkCache.shared.image(song.artworkData, pixels: 400),
+            startRadius: min(38, startY * 0.45)
+        )
+        var instant = Transaction()
+        instant.disablesAnimations = true
+        withTransaction(instant) {
+            collapseProgress = 0
+            collapse = geometry
+        }
+        // Let the morph's initial geometry mount before animating its endpoint.
+        DispatchQueue.main.async {
+            guard collapse != nil, player.showFullPlayer else { return }
+            if #available(iOS 17.0, *) {
+                withAnimation(.easeInOut(duration: 0.40), completionCriteria: .logicallyComplete) {
+                    collapseProgress = 1
+                } completion: {
+                    finishDismiss()
+                }
+            } else {
+                withAnimation(.easeInOut(duration: 0.40)) { collapseProgress = 1 }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.40) { finishDismiss() }
+            }
+        }
+    }
+
+    private func finishDismiss() {
+        // Swap the morph for the actual Liquid Glass mini player in one frame,
+        // without the root's usual slide-out transition.
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            player.showFullPlayer = false
+        }
     }
 
     private var backgroundArtwork: some View {
@@ -249,6 +331,104 @@ struct FullPlayerView: View {
         let next: RepeatMode = player.repeatMode == .off ? .all : (player.repeatMode == .all ? .one : .off)
         player.repeatMode = next
         store.updateSettings { $0.repeatMode = next }
+    }
+}
+
+private struct FullPlayerArtworkBoundsKey: PreferenceKey {
+    static var defaultValue: CGRect = .zero
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
+        let next = nextValue()
+        if !next.isEmpty { value = next }
+    }
+}
+
+private struct PlayerCollapseGeometry {
+    let startCard: CGRect
+    let endCard: CGRect
+    let startArtwork: CGRect
+    let artwork: UIImage?
+    let backdrop: UIImage?
+    let startRadius: CGFloat
+
+    private func interpolate(_ a: CGFloat, _ b: CGFloat, _ t: CGFloat) -> CGFloat {
+        a + (b - a) * t
+    }
+
+    private func interpolate(_ a: CGRect, _ b: CGRect, _ t: CGFloat) -> CGRect {
+        CGRect(x: interpolate(a.minX, b.minX, t), y: interpolate(a.minY, b.minY, t),
+            width: interpolate(a.width, b.width, t), height: interpolate(a.height, b.height, t))
+    }
+
+    func card(at t: CGFloat) -> CGRect { interpolate(startCard, endCard, t) }
+    func artwork(at t: CGFloat) -> CGRect {
+        interpolate(startArtwork, CGRect(x: 12, y: 7, width: 40, height: 40), t)
+    }
+    func radius(at t: CGFloat) -> CGFloat { interpolate(startRadius, 16, t) }
+}
+
+// Animate the actual artwork and card toward the measured mini-player frame.
+// The compact controls use the same MiniPlayer component, not a redesigned bar.
+private struct PlayerCollapseOverlay: View, Animatable {
+    let geometry: PlayerCollapseGeometry
+    var progress: CGFloat
+    let underlyingColorScheme: ColorScheme
+
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    var body: some View {
+        let t = min(1, max(0, progress))
+        let card = geometry.card(at: t)
+        let art = geometry.artwork(at: t)
+        let backdropOpacity = Double(min(1, t * 5) * min(1, (1 - t) * 3))
+        ZStack(alignment: .topLeading) {
+            ZStack {
+                Color.black
+                if let image = geometry.backdrop {
+                    Image(uiImage: image).resizable().scaledToFill()
+                        .frame(width: geometry.startCard.width, height: geometry.startCard.height)
+                        .clipped().blur(radius: 55).scaleEffect(1.35).opacity(0.85)
+                } else {
+                    LinearGradient(colors: [.petalDeep, .black], startPoint: .topLeading, endPoint: .bottomTrailing)
+                }
+                LinearGradient(colors: [
+                    Color(red: 0.19, green: 0.20, blue: 0.29).opacity(0.40),
+                    .black.opacity(0.30),
+                    Color(red: 0.08, green: 0.13, blue: 0.24).opacity(0.65)
+                ], startPoint: .topLeading, endPoint: .bottomTrailing)
+            }
+            .frame(width: card.width, height: card.height, alignment: .top)
+            .clipped()
+            .opacity(backdropOpacity)
+
+            MiniPlayer(transitionArtworkHidden: true)
+                .environment(\.colorScheme, underlyingColorScheme)
+                .frame(width: card.width, height: geometry.endCard.height, alignment: .top)
+                .opacity(Double(min(1, t * 2.5)))
+
+            Group {
+                if let image = geometry.artwork {
+                    Image(uiImage: image).resizable().aspectRatio(contentMode: .fill)
+                } else {
+                    ZStack {
+                        LinearGradient(colors: [.petalPink.opacity(0.9), .petalDeep.opacity(0.95)],
+                            startPoint: .topLeading, endPoint: .bottomTrailing)
+                        Image(systemName: "music.note")
+                            .font(.system(size: 26, weight: .light))
+                            .foregroundColor(.white.opacity(0.85))
+                    }
+                }
+            }
+            .frame(width: art.width, height: art.height)
+            .clipShape(RoundedRectangle(cornerRadius: 16 - 6 * t, style: .continuous))
+            .position(x: art.midX, y: art.midY)
+        }
+        .frame(width: card.width, height: card.height, alignment: .topLeading)
+        .clipShape(RoundedRectangle(cornerRadius: geometry.radius(at: t), style: .continuous))
+        .position(x: card.midX, y: card.midY)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
 

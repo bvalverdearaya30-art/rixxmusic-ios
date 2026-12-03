@@ -279,18 +279,22 @@ struct FullPlayerView: View {
             collapseProgress = 0
             collapse = geometry
         }
+        // The same short, responsive settling animation is used for slow drags,
+        // quick flicks and the close button, independent of gesture velocity.
+        let closeDuration: Double = 0.24
+        let closeAnimation = Animation.timingCurve(0.18, 0.72, 0.28, 1, duration: closeDuration)
         // Let the morph's initial geometry mount before animating its endpoint.
         DispatchQueue.main.async {
             guard collapse != nil, player.showFullPlayer else { return }
             if #available(iOS 17.0, *) {
-                withAnimation(.easeInOut(duration: 0.40), completionCriteria: .logicallyComplete) {
+                withAnimation(closeAnimation, completionCriteria: .logicallyComplete) {
                     collapseProgress = 1
                 } completion: {
                     finishDismiss()
                 }
             } else {
-                withAnimation(.easeInOut(duration: 0.40)) { collapseProgress = 1 }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.40) { finishDismiss() }
+                withAnimation(closeAnimation) { collapseProgress = 1 }
+                DispatchQueue.main.asyncAfter(deadline: .now() + closeDuration) { finishDismiss() }
             }
         }
     }

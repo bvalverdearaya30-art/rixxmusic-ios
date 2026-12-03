@@ -125,8 +125,9 @@ struct ContentView: View {
                 Capsule()
                     .fill(Color.clear)
                     .glassEffect(.clear, in: Capsule())
-                    .frame(width: width, height: 58)
-                    .offset(x: position - width / 2)
+                    .frame(width: width * (tabDragPosition == nil ? 1 : 1.27), height: tabDragPosition == nil ? 58 : 64)
+                    .offset(x: position - width * (tabDragPosition == nil ? 1 : 1.27) / 2)
+                    .animation(.easeInOut(duration: 0.16), value: tabDragPosition != nil)
                     .allowsHitTesting(false)
                     .animation(tabDragPosition == nil ? .spring(response: 0.32, dampingFraction: 0.82) : nil, value: position)
                 HStack(spacing: 0) {

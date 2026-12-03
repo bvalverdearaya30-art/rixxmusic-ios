@@ -52,7 +52,7 @@ struct FullPlayerView: View {
                                         .font(.system(size: 19, weight: .medium))
                                         .foregroundStyle(.white)
                                         .frame(width: 32, height: 32)
-                                        .background(.thinMaterial, in: Circle())
+                                        .background(Color.white.opacity(0.16), in: Circle())
                                         .frame(width: 44, height: 44)
                                         .contentShape(Rectangle())
                                 }.accessibilityLabel(Text(L("favorites")))

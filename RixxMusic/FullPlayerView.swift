@@ -216,7 +216,7 @@ struct FullPlayerView: View {
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if player.currentSong != nil {
                     MiniPlayer(onOpenFullPlayer: { albumDestination = nil })
-                        .padding(.horizontal, 10)
+                        .padding(.horizontal, MiniPlayerLayout.horizontalInset)
                         .padding(.vertical, 4)
                 }
             }
@@ -365,9 +365,10 @@ private struct PlayerCollapseGeometry {
 
     func card(at t: CGFloat) -> CGRect { interpolate(startCard, endCard, t) }
     func artwork(at t: CGFloat) -> CGRect {
-        interpolate(startArtwork, CGRect(x: 12, y: 7, width: 40, height: 40), t)
+        interpolate(startArtwork, CGRect(x: MiniPlayerLayout.artworkLeading, y: MiniPlayerLayout.artworkTop,
+            width: MiniPlayerLayout.artworkSize, height: MiniPlayerLayout.artworkSize), t)
     }
-    func radius(at t: CGFloat) -> CGFloat { interpolate(startRadius, 16, t) }
+    func radius(at t: CGFloat) -> CGFloat { interpolate(startRadius, MiniPlayerLayout.cornerRadius, t) }
 }
 
 // Animate the actual artwork and card toward the measured mini-player frame.
@@ -426,7 +427,7 @@ private struct PlayerCollapseOverlay: View, Animatable {
                 }
             }
             .frame(width: art.width, height: art.height)
-            .clipShape(RoundedRectangle(cornerRadius: 16 - 6 * t, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 16 + (MiniPlayerLayout.artworkRadius - 16) * t, style: .continuous))
             .position(x: art.midX, y: art.midY)
         }
         .frame(width: card.width, height: card.height, alignment: .topLeading)

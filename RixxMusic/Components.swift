@@ -104,6 +104,20 @@ private struct MiniPlayerProgress: View {
     }
 }
 
+// Shared geometry for the persistent mini player and its full-player collapse.
+// Reference: 1170px-wide iPhone capture (3x), tab glass inset ~21pt,
+// Apple Music compact player height ~48pt. Keep the existing 4pt bottom gap.
+enum MiniPlayerLayout {
+    static let horizontalInset: CGFloat = 21
+    static let height: CGFloat = 48
+    static let contentHeight: CGFloat = 44
+    static let cornerRadius: CGFloat = height / 2
+    static let artworkSize: CGFloat = 30
+    static let artworkLeading: CGFloat = 17
+    static let artworkTop: CGFloat = (contentHeight - artworkSize) / 2
+    static let artworkRadius: CGFloat = 8
+}
+
 struct MiniPlayer: View {
     @EnvironmentObject var player: AudioEngine
     var onOpenFullPlayer: (() -> Void)? = nil
@@ -119,10 +133,10 @@ struct MiniPlayer: View {
                         if let onOpenFullPlayer { onOpenFullPlayer() }
                         else { player.showFullPlayer = true }
                     } label: {
-                        HStack(spacing: 10) {
-                            ArtworkView(song.artworkData, cornerRadius: 10)
-                                .frame(width: 40, height: 40)
-                                .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.primary.opacity(0.08), lineWidth: 1))
+                        HStack(spacing: 8) {
+                            ArtworkView(song.artworkData, cornerRadius: MiniPlayerLayout.artworkRadius)
+                                .frame(width: MiniPlayerLayout.artworkSize, height: MiniPlayerLayout.artworkSize)
+                                .overlay(RoundedRectangle(cornerRadius: MiniPlayerLayout.artworkRadius).stroke(Color.primary.opacity(0.08), lineWidth: 1))
                                 .opacity(transitionArtworkHidden ? 0 : 1)
 
                             VStack(alignment: .leading, spacing: 2) {
@@ -138,11 +152,10 @@ struct MiniPlayer: View {
 
                             Spacer(minLength: 2)
                         }
-                        .padding(.leading, 12)
-                        .padding(.vertical, 7)
-                        .padding(.trailing, 10)
-                        .padding(.bottom, 7)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                        .padding(.leading, MiniPlayerLayout.artworkLeading)
+                        .padding(.trailing, 6)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .frame(height: MiniPlayerLayout.contentHeight)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -150,54 +163,40 @@ struct MiniPlayer: View {
 
                     HStack(spacing: 0) {
                         Button { player.previous() } label: {
-                            VStack(alignment: .leading, spacing: 0) {
-                                Color.clear.frame(height: 7)
-                                Image(systemName: "backward.fill")
-                                    .font(.system(size: 18, weight: .semibold))
-                                    .foregroundStyle(.primary)
-                                    .frame(width: 30, height: 40, alignment: .leading)
-                                Color.clear.frame(height: 14)
-                            }
-                            .frame(width: 42, height: 61)
-                            .contentShape(Rectangle())
+                            Image(systemName: "backward.fill")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(.primary)
+                                .frame(width: 40, height: MiniPlayerLayout.contentHeight)
+                                .contentShape(Rectangle())
                         }
                         .accessibilityLabel(Text(L("previous")))
 
                         Button { player.playPause() } label: {
-                            VStack(alignment: .leading, spacing: 0) {
-                                Color.clear.frame(height: 7)
-                                Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                                    .font(.system(size: 19, weight: .bold))
-                                    .foregroundStyle(.primary)
-                                    .frame(width: 30, height: 40, alignment: .leading)
-                                Color.clear.frame(height: 14)
-                            }
-                            .frame(width: 42, height: 61)
-                            .contentShape(Rectangle())
+                            Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                                .font(.system(size: 17, weight: .bold))
+                                .foregroundStyle(.primary)
+                                .frame(width: 40, height: MiniPlayerLayout.contentHeight)
+                                .contentShape(Rectangle())
                         }
                         .accessibilityLabel(Text(L(player.isPlaying ? "pause" : "play")))
 
                         Button { player.next() } label: {
-                            VStack(alignment: .leading, spacing: 0) {
-                                Color.clear.frame(height: 7)
-                                Image(systemName: "forward.fill")
-                                    .font(.system(size: 18, weight: .semibold))
-                                    .foregroundStyle(.primary)
-                                    .frame(width: 30, height: 40, alignment: .leading)
-                                Color.clear.frame(height: 14)
-                            }
-                            .frame(width: 42, height: 61)
-                            .contentShape(Rectangle())
+                            Image(systemName: "forward.fill")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(.primary)
+                                .frame(width: 40, height: MiniPlayerLayout.contentHeight)
+                                .contentShape(Rectangle())
                         }
                         .accessibilityLabel(Text(L("next")))
                     }
                     .buttonStyle(.plain)
+                    .padding(.trailing, 13)
                 }
-                .frame(height: 61, alignment: .top)
+                .frame(height: MiniPlayerLayout.height, alignment: .top)
                 .overlay(alignment: .bottom) {
                     MiniPlayerProgress(clock: player.clock)
-                        .padding(.horizontal, 12)
-                        .padding(.bottom, 5)
+                        .padding(.horizontal, 24)
+                        .padding(.bottom, 4)
                         .allowsHitTesting(false)
                 }
                 .transition(.move(edge: .bottom))
@@ -210,7 +209,7 @@ struct MiniPlayer: View {
 
 private struct MiniPlayerGlass: ViewModifier {
     let usesSystemAccessoryGlass: Bool
-    private let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+    private let shape = Capsule()
 
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {

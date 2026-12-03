@@ -165,7 +165,7 @@ struct ContentView: View {
                         }
                     }
                     .opacity(player.showFullPlayer ? 0 : 1)
-                    .padding(.horizontal, 10)
+                    .padding(.horizontal, MiniPlayerLayout.horizontalInset)
                     .padding(.vertical, 4)
             }
         }

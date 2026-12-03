@@ -626,8 +626,10 @@ struct LibrarySectionRow: View {
 
 struct SongListView: View {
     @EnvironmentObject var store: LibraryStore
+    @EnvironmentObject private var player: AudioEngine
     let songs: [Song]
     let title: String
+    var isFavorites = false
     @State private var query = ""
     @State private var showingSearch = false
     @FocusState private var searchFocused: Bool
@@ -679,7 +681,13 @@ struct SongListView: View {
                         }.buttonStyle(.plain)
                         .accessibilityAddTraits(selectedIDs.contains(song.id) ? [.isSelected] : [])
                     } else {
-                        SongRow(song: song, context: visibleSongs)
+                        SongRow(song: song, context: visibleSongs, onPlay: { selected in
+                            if isFavorites {
+                                player.play(song: selected, context: visibleSongs, name: L("favorites"), isFavorites: true)
+                            } else {
+                                player.play(song: selected, context: visibleSongs)
+                            }
+                        })
                             .contextMenu {
                                 Button { openPlaylistPicker([song.id]) } label: {
                                     Label(L("add_to_playlist"), systemImage: "music.note.list")
@@ -823,7 +831,7 @@ struct FavoritesView: View {
         return store.sortedSongs().filter { ids.contains($0.id) }
     }
     var body: some View {
-        SongListView(songs: songs, title: L("favorites"))
+        SongListView(songs: songs, title: L("favorites"), isFavorites: true)
     }
 }
 

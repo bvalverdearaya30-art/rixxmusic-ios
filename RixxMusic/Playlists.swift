@@ -511,7 +511,6 @@ private struct PlaylistDuplicatesView: View {
     @Environment(\.dismiss) private var dismiss
     let playlistID: String
     @State private var selected = Set<String>()
-    @State private var confirming = false
     @State private var confirmingFiles = false
     @State private var deletionMessage = ""
 
@@ -591,27 +590,13 @@ private struct PlaylistDuplicatesView: View {
                             }
                         }
                     }
-                    Button("Quitar seleccionadas de la playlist", role: .destructive) { confirming = true }
-                        .disabled(selected.isEmpty || matches.contains { group in group.allSatisfy { selected.contains($0.id) } })
-                    Button("Eliminar de Archivos", role: .destructive) { confirmingFiles = true }
+                    Button("Eliminar de archivos y de playlists", role: .destructive) { confirmingFiles = true }
                         .disabled(selected.isEmpty || matches.contains { group in group.allSatisfy { selected.contains($0.id) } } || store.isImporting)
                 }
             }
             .navigationTitle("Duplicados")
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button(L("done")) { dismiss() } }
-            }
-            .alert("¿Quitar canciones de la playlist?", isPresented: $confirming) {
-                Button(L("cancel"), role: .cancel) {}
-                Button("Quitar", role: .destructive) {
-                    let current = groups(songs)
-                    guard !current.contains(where: { group in group.allSatisfy { selected.contains($0.id) } }) else { return }
-                    let valid = Set(current.flatMap { $0.map(\.id) })
-                    for id in selected.intersection(valid) { store.remove(songID: id, fromPlaylist: playlistID) }
-                    selected.removeAll()
-                }
-            } message: {
-                Text("Los archivos originales y la biblioteca se conservarán. Las coincidencias por metadatos pueden ser versiones distintas.")
             }
             .confirmationDialog("¿Eliminar los archivos originales seleccionados?", isPresented: $confirmingFiles, titleVisibility: .visible) {
                 Button("Eliminar definitivamente", role: .destructive) {

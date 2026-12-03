@@ -8,6 +8,8 @@ struct FullPlayerView: View {
     @EnvironmentObject var player: AudioEngine
     @EnvironmentObject var store: LibraryStore
     @State private var showQueue = false
+    @State private var dismissOffset: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showEqualizer = false
     @State private var playlistRequest: PlaylistAddRequest?
     @State private var editingSong: Song?
@@ -30,7 +32,7 @@ struct FullPlayerView: View {
                                     .contentShape(Rectangle())
                             }
                             .accessibilityLabel(Text("Cerrar reproductor"))
-                            .simultaneousGesture(dismissDrag)
+                            .highPriorityGesture(dismissDrag)
                             let side = max(100, min(geo.size.width * 0.86, geo.size.height * 0.43))
                             // Enlarge artwork visually while retaining the original layout footprint
                             // so metadata, bars, buttons and footer do not move.
@@ -42,11 +44,13 @@ struct FullPlayerView: View {
                                 .padding(.top, 2)
                                 .padding(.bottom, 28)
                                 .contentShape(Rectangle())
-                                .simultaneousGesture(dismissDrag)
-                            // Calibrated against the two 710 x 1536 reference screenshots.
-                            // Visual offsets leave the artwork, volume row and footer in place.
+                                .highPriorityGesture(dismissDrag)
+                            // Center the entire metadata row between the actual artwork edge
+                            // and the idle progress track (28pt gesture area, 6pt visible track).
+                            // Offset visually so the progress/volume/footer positions stay fixed.
                             let referenceScale = min(1, geo.size.width / 390)
                             let progressLift: CGFloat = 4 * referenceScale
+                            let metadataOffset = (11 - progressLift + (artworkSide - side) / 2) / 2
                             HStack(alignment: .center, spacing: 8) {
                                 VStack(alignment: .leading, spacing: 2) {
                                     MarqueeSongTitle(text: song.displayTitle)
@@ -55,7 +59,6 @@ struct FullPlayerView: View {
                                         .id(song.id)
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .offset(y: 26 * referenceScale)
                                 Button { store.toggleFavorite(song.id) } label: {
                                     Image(systemName: store.isFavorite(song.id) ? "star.fill" : "star")
                                         .font(.system(size: 19, weight: .medium))
@@ -65,7 +68,6 @@ struct FullPlayerView: View {
                                         .frame(width: 44, height: 44)
                                         .contentShape(Rectangle())
                                 }.accessibilityLabel(Text(L("favorites")))
-                                    .offset(y: 14 * referenceScale)
                                 Menu {
                                     Button { showEqualizer = true } label: { Label("Ecualizador", systemImage: "slider.vertical.3") }
                                     Button { editingSong = song } label: { Label(L("edit_metadata"), systemImage: "square.and.pencil") }
@@ -85,8 +87,8 @@ struct FullPlayerView: View {
                                         .frame(width: 44, height: 44)
                                         .contentShape(Rectangle())
                                 }.accessibilityLabel(Text("Más opciones"))
-                                    .offset(y: 14 * referenceScale)
                             }
+                            .offset(y: metadataOffset)
                             PlaybackProgressView(clock: player.clock, player: player)
                                 .id(song.id)
                                 .offset(y: -progressLift)
@@ -151,7 +153,7 @@ struct FullPlayerView: View {
                                 .contentShape(Rectangle())
                         }
                         .accessibilityLabel(Text("Cerrar reproductor"))
-                        .simultaneousGesture(dismissDrag)
+                        .highPriorityGesture(dismissDrag)
                         Text(L("no_songs"))
                         Spacer()
                     }
@@ -160,7 +162,12 @@ struct FullPlayerView: View {
         }
         .foregroundColor(.white)
         .buttonStyle(.plain)
-        .preferredColorScheme(.dark)
+        .environment(\.colorScheme, .dark)
+        .mask {
+            RoundedRectangle(cornerRadius: min(38, dismissOffset * 0.45), style: .continuous)
+                .ignoresSafeArea()
+        }
+        .offset(y: dismissOffset)
         .statusBarHidden(false)
         .sheet(isPresented: $showQueue) { QueueView() }
         .sheet(isPresented: $showEqualizer) { NavigationView { EqualizerView().toolbar { ToolbarItem(placement: .confirmationAction) { Button(L("done")) { showEqualizer = false } } } }.navigationViewStyle(.stack) }
@@ -186,15 +193,32 @@ struct FullPlayerView: View {
         }
     }
 
-    // Only the header and artwork accept the dismissal gesture. Playback sliders
-    // and buttons retain their original gestures, and audio is not stopped.
+    // Track the artwork/header drag interactively, regardless of velocity.
+    // Keep the sliders and transport buttons independent of this gesture.
     private var dismissDrag: some Gesture {
-        DragGesture(minimumDistance: 15, coordinateSpace: .global)
+        DragGesture(minimumDistance: 6, coordinateSpace: .global)
+            .onChanged { value in
+                let y = value.translation.height
+                let x = abs(value.translation.width)
+                guard dismissOffset > 0 || (y > 0 && y > x) else { return }
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) {
+                    dismissOffset = max(0, y)
+                }
+            }
             .onEnded { value in
                 let y = value.translation.height
                 let x = abs(value.translation.width)
-                if y > 55 && y > x * 1.3 {
+                let committed = y >= 55 && y > x
+                let flicked = y >= 18 && y > x && value.predictedEndTranslation.height >= 110
+                if committed || flicked {
+                    // The root overlay slides out, starting from the current drag position.
                     player.showFullPlayer = false
+                } else {
+                    withAnimation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.86)) {
+                        dismissOffset = 0
+                    }
                 }
             }
     }

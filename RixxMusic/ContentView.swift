@@ -51,18 +51,32 @@ private struct LibraryTabIcon: View {
 struct ContentView: View {
     @EnvironmentObject var store: LibraryStore
     @EnvironmentObject var player: AudioEngine
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var selectedTab: RootTab = .playlists
     @State private var tabResetIDs: [RootTab: Int] = [:]
 
     var body: some View {
-        Group {
-            if #available(iOS 26.0, *) {
-                tabs.tabBarMinimizeBehavior(.never)
-            } else {
-                tabs
+        ZStack {
+            Group {
+                if #available(iOS 26.0, *) {
+                    tabs.tabBarMinimizeBehavior(.never)
+                } else {
+                    tabs
+                }
+            }
+            .allowsHitTesting(!player.showFullPlayer)
+            .accessibilityHidden(player.showFullPlayer)
+
+            // Keep the previous tab and mini player visible beneath the interactive
+            // full-player sheet instead of covering them with an opaque modal.
+            if player.showFullPlayer {
+                FullPlayerView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .transition(reduceMotion ? .opacity : .move(edge: .bottom))
+                    .zIndex(1)
             }
         }
-        .fullScreenCover(isPresented: $player.showFullPlayer) { FullPlayerView() }
+        .animation(reduceMotion ? nil : .spring(response: 0.36, dampingFraction: 0.92), value: player.showFullPlayer)
         .preferredColorScheme(colorScheme)
         .background(Color.clear)
     }

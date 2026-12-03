@@ -544,6 +544,39 @@ private struct PlaylistDuplicatesView: View {
                 metadata[key, default: []].append(i)
             }
         }
+        // Also surface possible duplicates with a shared title prefix.
+        // Require two complete matching words, or a one-character suffix
+        // on a sufficiently long title. Never delete automatically.
+        func titleWords(_ value: String) -> [String] {
+            value.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+                .components(separatedBy: CharacterSet.alphanumerics.inverted)
+                .filter { !$0.isEmpty }
+        }
+        var prefixes: [String: [Int]] = [:]
+        var titles: [String: [Int]] = [:]
+        for (i, song) in songs.enumerated() {
+            let words = titleWords(song.title)
+            let compact = words.joined(separator: " ")
+            guard !compact.isEmpty else { continue }
+            titles[compact, default: []].append(i)
+            if words.count >= 2 {
+                let key = words.prefix(2).joined(separator: " ")
+                prefixes[key, default: []].append(i)
+            }
+        }
+        for bucket in prefixes.values {
+            if let first = bucket.first {
+                for i in bucket.dropFirst() { join(first, i) }
+            }
+        }
+        for (title, bucket) in titles {
+            guard let first = bucket.first else { continue }
+            for i in bucket.dropFirst() { join(first, i) }
+            if title.count >= 5 {
+                let shorter = String(title.dropLast()).trimmingCharacters(in: .whitespaces)
+                if let other = titles[shorter]?.first { join(first, other) }
+            }
+        }
         for bucket in metadata.values {
             let ordered = bucket.sorted { songs[$0].duration < songs[$1].duration }
             for (a, b) in zip(ordered, ordered.dropFirst()) {

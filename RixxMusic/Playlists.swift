@@ -31,6 +31,7 @@ struct PlaylistListView: View {
                 for id in playlistIDs { store.deletePlaylist(id: id) }
             }
         }
+        .playerScrollClearance()
         .navigationTitle(L("playlists"))
         .toolbar {
             ToolbarItemGroup(placement: .navigationBarTrailing) {
@@ -197,6 +198,7 @@ struct PlaylistDetailView: View {
                     }
                     .hidden()
                 }
+                .playerScrollClearance()
                 .listStyle(.plain)
                 .environment(\.editMode, $editMode)
                 .safeAreaInset(edge: .top) {

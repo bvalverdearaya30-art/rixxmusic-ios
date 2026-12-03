@@ -132,12 +132,12 @@ struct ContentView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 4)
-                    .background(Color(uiColor: .systemBackground))
+                    .background(Color.clear)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(uiColor: .systemBackground))
+        .background(Color.clear)
     }
 
     private var colorScheme: ColorScheme? {

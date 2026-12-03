@@ -39,6 +39,10 @@ struct FullPlayerView: View {
                                 .padding(.bottom, 28)
                                 .contentShape(Rectangle())
                                 .simultaneousGesture(dismissDrag)
+                            // Calibrated against the two 710 x 1536 reference screenshots.
+                            // Visual offsets leave the artwork, volume row and footer in place.
+                            let referenceScale = min(1, geo.size.width / 390)
+                            let progressLift: CGFloat = 4 * referenceScale
                             HStack(alignment: .center, spacing: 8) {
                                 VStack(alignment: .leading, spacing: 2) {
                                     MarqueeSongTitle(text: song.displayTitle)
@@ -47,6 +51,7 @@ struct FullPlayerView: View {
                                         .id(song.id)
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
+                                .offset(y: 26 * referenceScale)
                                 Button { store.toggleFavorite(song.id) } label: {
                                     Image(systemName: store.isFavorite(song.id) ? "star.fill" : "star")
                                         .font(.system(size: 19, weight: .medium))
@@ -56,6 +61,7 @@ struct FullPlayerView: View {
                                         .frame(width: 44, height: 44)
                                         .contentShape(Rectangle())
                                 }.accessibilityLabel(Text(L("favorites")))
+                                    .offset(y: 14 * referenceScale)
                                 Menu {
                                     Button { showEqualizer = true } label: { Label("Ecualizador", systemImage: "slider.vertical.3") }
                                     Button { editingSong = song } label: { Label(L("edit_metadata"), systemImage: "square.and.pencil") }
@@ -75,8 +81,12 @@ struct FullPlayerView: View {
                                         .frame(width: 44, height: 44)
                                         .contentShape(Rectangle())
                                 }.accessibilityLabel(Text("Más opciones"))
+                                    .offset(y: 14 * referenceScale)
                             }
-                            PlaybackProgressView(clock: player.clock, player: player).id(song.id).padding(.top, 28)
+                            PlaybackProgressView(clock: player.clock, player: player)
+                                .id(song.id)
+                                .offset(y: -progressLift)
+                                .padding(.top, 28)
                             HStack(spacing: max(12, min(64, geo.size.width * 0.26 - 48))) {
                                 Button { player.previous() } label: {
                                     Image(systemName: "backward.fill").font(.system(size: 27))
@@ -99,7 +109,8 @@ struct FullPlayerView: View {
                             // Center the transport icons between the two track centerlines.
                             // Offset only the transport row; preserve both bars' layout positions.
                             .offset(y: (12 + 46 * min(1, geo.size.width / 390) - 6 - 2
-                                - UIFont.preferredFont(forTextStyle: .caption2).lineHeight) / 2)
+                                - UIFont.preferredFont(forTextStyle: .caption2).lineHeight
+                                - progressLift) / 2)
                             .padding(.top, 6)
                             // The reference screenshots show the system volume row 46pt lower
                             // on a 390pt-wide iPhone. Keep the entire row aligned.

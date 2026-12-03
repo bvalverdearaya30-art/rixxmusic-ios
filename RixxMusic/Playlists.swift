@@ -400,6 +400,7 @@ struct PlaylistSongPickerView: View {
     let albumID: String?
     @State private var query = ""
     @State private var selected: Set<String> = []
+    @State private var playlistRequest: PlaylistAddRequest?
 
     init(playlistID: String) {
         self.playlistID = playlistID
@@ -413,18 +414,20 @@ struct PlaylistSongPickerView: View {
 
     private func addSelection(_ songs: [Song]) {
         let ids = songs.filter { selected.contains($0.id) }.map(\.id)
-        if let albumID {
-            store.addSongsToAlbum(id: albumID, songIDs: ids)
+        if albumID != nil {
+            guard !ids.isEmpty else { return }
+            playlistRequest = PlaylistAddRequest(songIDs: ids)
         } else if let playlistID {
             store.add(songIDs: ids, toPlaylist: playlistID)
+            dismiss()
         }
-        dismiss()
     }
 
     var body: some View {
-        let allSongs = store.sortedSongs()
-        let existing = Set(albumID.flatMap { id in store.albumGroups().first { $0.id == id }?.songs.map(\.id) }
-            ?? store.library.playlists.first { $0.id == playlistID }?.songIDs ?? [])
+        let allSongs: [Song] = albumID.map { id in
+            store.albumGroups().first { $0.id == id }?.songs ?? []
+        } ?? store.sortedSongs()
+        let existing = Set(playlistID.flatMap { id in store.library.playlists.first { $0.id == id }?.songIDs } ?? [])
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let visible = q.isEmpty ? allSongs : allSongs.filter {
             $0.displayTitle.localizedStandardContains(q) || $0.displayArtist.localizedStandardContains(q)
@@ -435,7 +438,7 @@ struct PlaylistSongPickerView: View {
                 Section {
                     Button(L("select_all_songs")) { selected = Set(allSongs.map(\.id)).subtracting(existing) }
                     Button(L("deselect_all_songs")) { selected.removeAll() }
-                    Button("\(albumID == nil ? L("add_to_playlist") : "Añadir al álbum") (\(selected.count))") {
+                    Button("\(L("add_to_playlist")) (\(selected.count))") {
                         addSelection(allSongs)
                     }.disabled(selected.isEmpty)
                 }.buttonStyle(.borderless).foregroundColor(.accentColor)
@@ -464,9 +467,15 @@ struct PlaylistSongPickerView: View {
                     Button(L("done")) {
                         addSelection(allSongs)
                     }
+                    .disabled(albumID != nil && selected.isEmpty)
                 }
             }
         }.navigationViewStyle(.stack)
+        .sheet(item: $playlistRequest) { request in
+            PlaylistPickerView(songIDs: request.songIDs, onAdded: {
+                selected.removeAll()
+            })
+        }
     }
 }
 

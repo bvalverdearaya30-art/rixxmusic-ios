@@ -60,6 +60,7 @@ struct PlaylistDetailView: View {
     @EnvironmentObject var store: LibraryStore
     @EnvironmentObject var player: AudioEngine
     let playlistID: String
+    @State private var showingDuplicates = false
     @State private var showingRename = false
     @State private var renameText = ""
     @State private var editMode: EditMode = .inactive
@@ -256,6 +257,9 @@ struct PlaylistDetailView: View {
                                 editor = .cover
                             }
                             Button(L("select_songs")) { editor = .songs }
+                            Button { showingDuplicates = true } label: {
+                                Label("Detectar duplicados", systemImage: "doc.on.doc")
+                            }
                         } label: {
                             Image(systemName: "ellipsis")
                         }
@@ -287,6 +291,9 @@ struct PlaylistDetailView: View {
             Button(L("save")) {
                 if !renameText.isEmpty { store.renamePlaylist(id: playlistID, name: renameText) }
             }
+        }
+        .sheet(isPresented: $showingDuplicates) {
+            PlaylistDuplicatesView(playlistID: playlistID)
         }
         .sheet(item: $editor) { item in
             switch item {
@@ -494,5 +501,114 @@ struct CoverEditorView: View {
                 Text(importError ?? "")
             }
         }
+    }
+}
+
+
+private struct PlaylistDuplicatesView: View {
+    @EnvironmentObject var store: LibraryStore
+    @EnvironmentObject var player: AudioEngine
+    @Environment(\.dismiss) private var dismiss
+    let playlistID: String
+    @State private var selected = Set<String>()
+    @State private var confirming = false
+
+    private var songs: [Song] {
+        guard let playlist = store.library.playlists.first(where: { $0.id == playlistID }) else { return [] }
+        return store.songs(in: playlist)
+    }
+
+    private func groups(_ songs: [Song]) -> [[Song]] {
+        var parent = Array(songs.indices)
+        func root(_ index: Int) -> Int {
+            var i = index
+            while parent[i] != i { i = parent[i] }
+            return i
+        }
+        func join(_ a: Int, _ b: Int) {
+            let x = root(a), y = root(b)
+            if x != y { parent[y] = x }
+        }
+        var hashes: [String: Int] = [:]
+        var metadata: [String: [Int]] = [:]
+        for (i, song) in songs.enumerated() {
+            if !song.fileHash.isEmpty {
+                if let previous = hashes[song.fileHash] { join(previous, i) }
+                else { hashes[song.fileHash] = i }
+            }
+            let title = SongArtistCredits.normalized(song.title)
+            let artist = SongArtistCredits.normalized(song.artist)
+            if !title.isEmpty && !artist.isEmpty && song.duration.isFinite && song.duration > 0 {
+                let key = title + "\u{001F}" + artist
+                metadata[key, default: []].append(i)
+            }
+        }
+        for bucket in metadata.values {
+            let ordered = bucket.sorted { songs[$0].duration < songs[$1].duration }
+            for (a, b) in zip(ordered, ordered.dropFirst()) {
+                if songs[b].duration - songs[a].duration <= 1 { join(a, b) }
+            }
+        }
+        var result: [Int: [Song]] = [:]
+        for i in songs.indices { result[root(i), default: []].append(songs[i]) }
+        return result.values.filter { $0.count > 1 }.sorted {
+            $0[0].displayTitle.localizedStandardCompare($1[0].displayTitle) == .orderedAscending
+        }
+    }
+
+    var body: some View {
+        let matches = groups(songs)
+        NavigationView {
+            List {
+                if matches.isEmpty {
+                    Text("No se encontraron canciones duplicadas").foregroundColor(.secondary)
+                } else {
+                    ForEach(matches.indices, id: \.self) { index in
+                        Section(header: Text(matches[index][0].displayTitle)) {
+                            ForEach(matches[index]) { song in
+                                HStack {
+                                    Button {
+                                        player.play(song: song, context: songs, name: store.library.playlists.first(where: { $0.id == playlistID })?.name ?? "", playlistID: playlistID)
+                                    } label: {
+                                        HStack {
+                                            ArtworkView(song.artworkData).frame(width: 40, height: 40)
+                                            VStack(alignment: .leading) {
+                                                Text(song.displayTitle).foregroundColor(.primary)
+                                                Text(song.displayArtist + " · " + (song.fileName as NSString).pathExtension.uppercased()).font(.caption).foregroundColor(.secondary)
+                                            }
+                                        }
+                                    }.buttonStyle(.borderless)
+                                    Spacer()
+                                    Button {
+                                        if selected.contains(song.id) { selected.remove(song.id) }
+                                        else { selected.insert(song.id) }
+                                    } label: {
+                                        Image(systemName: selected.contains(song.id) ? "checkmark.circle.fill" : "circle")
+                                    }.buttonStyle(.borderless)
+                                }
+                            }
+                        }
+                    }
+                    Button("Quitar seleccionadas de la playlist", role: .destructive) { confirming = true }
+                        .disabled(selected.isEmpty || matches.contains { group in group.allSatisfy { selected.contains($0.id) } })
+                }
+            }
+            .navigationTitle("Duplicados")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button(L("done")) { dismiss() } }
+            }
+            .alert("¿Quitar canciones de la playlist?", isPresented: $confirming) {
+                Button(L("cancel"), role: .cancel) {}
+                Button("Quitar", role: .destructive) {
+                    let current = groups(songs)
+                    guard !current.contains(where: { group in group.allSatisfy { selected.contains($0.id) } }) else { return }
+                    let valid = Set(current.flatMap { $0.map(\.id) })
+                    for id in selected.intersection(valid) { store.remove(songID: id, fromPlaylist: playlistID) }
+                    selected.removeAll()
+                }
+            } message: {
+                Text("Los archivos originales y la biblioteca se conservarán. Las coincidencias por metadatos pueden ser versiones distintas.")
+            }
+        }.navigationViewStyle(.stack)
     }
 }

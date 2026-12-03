@@ -125,12 +125,13 @@ struct ContentView: View {
             let selectedIndex = items.firstIndex(of: selectedTab) ?? 0
             let position = tabDragPosition ?? (CGFloat(selectedIndex) + 0.5) * width
             let previewIndex = min(items.count - 1, max(0, Int(position / max(width, 1))))
+            let bubbleWidth = width * (tabDragPosition == nil ? 1.08 : 1.50)
             ZStack(alignment: .leading) {
                 Capsule()
                     .fill(Color.clear)
+                    .frame(width: bubbleWidth, height: tabDragPosition == nil ? 58 : 68)
                     .glassEffect(.clear, in: Capsule())
-                    .frame(width: width * (tabDragPosition == nil ? 1 : 1.27), height: tabDragPosition == nil ? 58 : 64)
-                    .offset(x: position - width * (tabDragPosition == nil ? 1 : 1.27) / 2)
+                    .offset(x: position - bubbleWidth / 2)
                     .animation(.easeInOut(duration: 0.16), value: tabDragPosition != nil)
                     .allowsHitTesting(false)
                     .animation(tabDragPosition == nil ? .spring(response: 0.32, dampingFraction: 0.82) : nil, value: position)
@@ -179,7 +180,14 @@ struct ContentView: View {
         }
         .frame(height: 58)
         .padding(3)
-        .glassEffect(.clear, in: Capsule())
+        .background {
+            Capsule()
+                .fill(Color.clear)
+                .frame(height: tabDragPosition == nil ? 64 : 56)
+                .glassEffect(.clear, in: Capsule())
+                .animation(.easeInOut(duration: 0.16), value: tabDragPosition != nil)
+                .allowsHitTesting(false)
+        }
     }
 
     private var tabSelection: Binding<RootTab> {
@@ -1388,7 +1396,7 @@ private struct PlayerScrollClearance: ViewModifier {
     @EnvironmentObject private var player: AudioEngine
     func body(content: Content) -> some View {
         if #available(iOS 17.0, *) {
-            content.contentMargins(.bottom, player.currentSong == nil ? 0 : 88, for: .scrollContent)
+            content.contentMargins(.bottom, player.currentSong == nil ? 0 : 136, for: .scrollContent)
         } else {
             content
         }

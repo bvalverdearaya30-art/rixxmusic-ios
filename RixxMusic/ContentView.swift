@@ -234,7 +234,7 @@ struct LibraryHomeView: View {
     @State private var importMessage = ""
 
     private var importTypes: [UTType] {
-        return [.mp3, .flac, .mpeg4Audio, .wav, .aiff, .audio].filter { $0.conforms(to: .audio) }
+        return ["mp3", "flac", "m4a", "aac", "wav", "aiff", "aif", "caf"].compactMap { UTType(filenameExtension: $0, conformingTo: .audio) }.filter { $0.conforms(to: .audio) && !$0.isDynamic }
     }
 
     var body: some View {

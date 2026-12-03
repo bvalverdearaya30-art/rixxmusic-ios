@@ -3,8 +3,22 @@ import AVFoundation
 import MediaPlayer
 import SwiftUI
 import Combine
+import ObjectiveC
 
 func cm(_ seconds: Double) -> CMTime { CMTime(seconds: max(0, seconds), preferredTimescale: 1000) }
+
+private final class OriginalAudioAccess: NSObject {
+    let url: URL
+    init?(_ bookmark: Data) {
+        var stale = false
+        guard let resolved = try? URL(resolvingBookmarkData: bookmark, options: [], relativeTo: nil, bookmarkDataIsStale: &stale),
+              resolved.startAccessingSecurityScopedResource() else { return nil }
+        url = resolved
+        super.init()
+    }
+    deinit { url.stopAccessingSecurityScopedResource() }
+}
+private var originalAudioAccessKey: UInt8 = 0
 
 final class PlaybackClock: ObservableObject {
     @Published var progress: Double = 0
@@ -439,10 +453,15 @@ final class AudioEngine: NSObject, ObservableObject {
     }
 
     private func makeItem(for song: Song, fadeIn: Double, fadeOut: Double, fadeOutStart: Double? = nil) -> AVPlayerItem? {
-        guard let url = song.fileURL(store.musicDirectory) as URL?,
-              FileManager.default.fileExists(atPath: url.path) else { return nil }
+        let local = song.fileURL(store.musicDirectory)
+        let access = FileManager.default.fileExists(atPath: local.path) ? nil : song.sourceBookmarkData.flatMap { OriginalAudioAccess($0) }
+        let url = access?.url ?? local
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
         let asset = AVAsset(url: url)
         let item = AVPlayerItem(asset: asset)
+        if let access {
+            objc_setAssociatedObject(item, &originalAudioAccessKey, access, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        }
         guard let track = asset.tracks(withMediaType: .audio).first else { return item }
         let mix = AVMutableAudioMix()
         let params = AVMutableAudioMixInputParameters(track: track)

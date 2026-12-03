@@ -116,6 +116,10 @@ enum MiniPlayerLayout {
     static let artworkLeading: CGFloat = 17
     static let artworkTop: CGFloat = (contentHeight - artworkSize) / 2
     static let artworkRadius: CGFloat = 8
+    // Equal center-to-center spacing with extra clearance for the right capsule end.
+    static let transportWidth: CGFloat = 40
+    static let transportTrailing: CGFloat = 17
+    static let skipSymbolSize: CGFloat = 15
 }
 
 struct MiniPlayer: View {
@@ -149,11 +153,12 @@ struct MiniPlayer: View {
                                     .foregroundStyle(.secondary)
                                     .lineLimit(1)
                             }
+                            .layoutPriority(1)
 
                             Spacer(minLength: 2)
                         }
                         .padding(.leading, MiniPlayerLayout.artworkLeading)
-                        .padding(.trailing, 6)
+                        .padding(.trailing, 4)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .frame(height: MiniPlayerLayout.contentHeight)
                         .contentShape(Rectangle())
@@ -164,9 +169,9 @@ struct MiniPlayer: View {
                     HStack(spacing: 0) {
                         Button { player.previous() } label: {
                             Image(systemName: "backward.fill")
-                                .font(.system(size: 15, weight: .semibold))
+                                .font(.system(size: MiniPlayerLayout.skipSymbolSize, weight: .semibold))
                                 .foregroundStyle(.primary)
-                                .frame(width: 40, height: MiniPlayerLayout.contentHeight)
+                                .frame(width: MiniPlayerLayout.transportWidth, height: MiniPlayerLayout.contentHeight, alignment: .center)
                                 .contentShape(Rectangle())
                         }
                         .accessibilityLabel(Text(L("previous")))
@@ -175,22 +180,22 @@ struct MiniPlayer: View {
                             Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
                                 .font(.system(size: 17, weight: .bold))
                                 .foregroundStyle(.primary)
-                                .frame(width: 40, height: MiniPlayerLayout.contentHeight)
+                                .frame(width: MiniPlayerLayout.transportWidth, height: MiniPlayerLayout.contentHeight, alignment: .center)
                                 .contentShape(Rectangle())
                         }
                         .accessibilityLabel(Text(L(player.isPlaying ? "pause" : "play")))
 
                         Button { player.next() } label: {
                             Image(systemName: "forward.fill")
-                                .font(.system(size: 15, weight: .semibold))
+                                .font(.system(size: MiniPlayerLayout.skipSymbolSize, weight: .semibold))
                                 .foregroundStyle(.primary)
-                                .frame(width: 40, height: MiniPlayerLayout.contentHeight)
+                                .frame(width: MiniPlayerLayout.transportWidth, height: MiniPlayerLayout.contentHeight, alignment: .center)
                                 .contentShape(Rectangle())
                         }
                         .accessibilityLabel(Text(L("next")))
                     }
                     .buttonStyle(.plain)
-                    .padding(.trailing, 13)
+                    .padding(.trailing, MiniPlayerLayout.transportTrailing)
                 }
                 .frame(height: MiniPlayerLayout.height, alignment: .top)
                 .overlay(alignment: .bottom) {

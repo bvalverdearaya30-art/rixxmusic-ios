@@ -66,6 +66,8 @@ final class AudioEngine: NSObject, ObservableObject {
     private var activePlaylistID: String?
     private var isFavoritesQueue = false
     private var observedFavoriteIDs = Set<String>()
+    // A song unstarred while playing stays as the current queue entry only until playback advances.
+    private var deferredFavoriteRemovalID: String?
     private var didRestorePlayback = false
     private var lastCheckpoint = Date.distantPast
     private struct PlaybackSnapshot: Codable {
@@ -79,13 +81,14 @@ final class AudioEngine: NSObject, ObservableObject {
         let shuffle: Bool
         // Optional for compatibility with snapshots saved by older builds.
         let isFavoritesQueue: Bool?
+        let deferredFavoriteRemovalID: String?
     }
     private var snapshotURL: URL { store.musicDirectory.deletingLastPathComponent().appendingPathComponent("playback-state.json") }
 
     func savePlayback() {
         guard let song = currentSong else { return }
         let time = currentPlayer.currentTime().seconds
-        let snapshot = PlaybackSnapshot(songID: song.id, position: time.isFinite ? max(0, time) : progress, queueIDs: queue.map(\.id), orderedIDs: orderedQueue.map(\.id), index: currentIndex, context: contextName, playlistID: activePlaylistID, shuffle: shuffle, isFavoritesQueue: isFavoritesQueue)
+        let snapshot = PlaybackSnapshot(songID: song.id, position: time.isFinite ? max(0, time) : progress, queueIDs: queue.map(\.id), orderedIDs: orderedQueue.map(\.id), index: currentIndex, context: contextName, playlistID: activePlaylistID, shuffle: shuffle, isFavoritesQueue: isFavoritesQueue, deferredFavoriteRemovalID: deferredFavoriteRemovalID)
         if let data = try? JSONEncoder().encode(snapshot) { try? data.write(to: snapshotURL, options: .atomic) }
         lastCheckpoint = Date()
     }
@@ -105,6 +108,7 @@ final class AudioEngine: NSObject, ObservableObject {
         activePlaylistID = snapshot.playlistID
         isFavoritesQueue = snapshot.isFavoritesQueue ?? false
         observedFavoriteIDs = Set(store.library.favoriteIDs)
+        deferredFavoriteRemovalID = isFavoritesQueue && snapshot.deferredFavoriteRemovalID == song.id && !observedFavoriteIDs.contains(song.id) ? song.id : nil
         shuffle = snapshot.shuffle
         currentPlayer.replaceCurrentItem(with: item)
         currentSong = song
@@ -146,7 +150,7 @@ final class AudioEngine: NSObject, ObservableObject {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
                 self?.syncFavoriteCommand()
-                self?.syncNewFavoritesIntoQueue()
+                self?.syncFavoritesIntoQueue()
             }
         observeEnd(on: deckA)
         observeEnd(on: deckB)
@@ -161,6 +165,7 @@ final class AudioEngine: NSObject, ObservableObject {
         orderedQueue = list
         activePlaylistID = playlistID
         isFavoritesQueue = isFavorites
+        deferredFavoriteRemovalID = nil
         observedFavoriteIDs = Set(store.library.favoriteIDs)
         preparedID = nil
         queue = shuffle ? PlaybackQueueOrder.shuffled(list, startingAt: song) : list
@@ -224,6 +229,7 @@ final class AudioEngine: NSObject, ObservableObject {
         orderedQueue = []
         activePlaylistID = nil
         isFavoritesQueue = false
+        deferredFavoriteRemovalID = nil
         observedFavoriteIDs.removeAll()
         progress = 0
         duration = 0
@@ -233,7 +239,8 @@ final class AudioEngine: NSObject, ObservableObject {
 
     func next(auto: Bool = false) {
         guard !queue.isEmpty else { return }
-        if repeatMode == .one {
+        let removingCurrent = deferredFavoriteRemovalID != nil && deferredFavoriteRemovalID == currentSong?.id
+        if repeatMode == .one && !removingCurrent {
             if auto {
                 finishFade()
                 seek(to: 0)
@@ -247,11 +254,16 @@ final class AudioEngine: NSObject, ObservableObject {
         if next >= queue.count {
             if repeatMode == .all { next = 0 }
             else if auto {
+                if removingCurrent { finishRemovedFavoriteSession(); return }
                 pause()
                 progress = 0
                 currentPlayer.seek(to: .zero)
                 return
             } else { next = 0 }
+        }
+        if removingCurrent && queue[next].id == deferredFavoriteRemovalID {
+            finishRemovedFavoriteSession()
+            return
         }
         currentIndex = next
         // Manual skip and natural-end fallback never overlap tracks. Only the
@@ -401,23 +413,40 @@ final class AudioEngine: NSObject, ObservableObject {
         }
     }
 
-    // Keep a Favorites session live while the user browses elsewhere.
-    // Only newly starred songs are added; manual queue edits remain intact.
-    private func syncNewFavoritesIntoQueue() {
+    // Sync only membership changes in the active Favorites session, preserving manual queue edits.
+    private func syncFavoritesIntoQueue() {
         let ids = store.library.favoriteIDs
         let currentIDs = Set(ids)
         let addedIDs = currentIDs.subtracting(observedFavoriteIDs)
+        let removedIDs = observedFavoriteIDs.subtracting(currentIDs)
         observedFavoriteIDs = currentIDs
-        guard isFavoritesQueue, currentSong != nil, !addedIDs.isEmpty else { return }
-        var queuedIDs = Set(queue.map(\.id))
-        var orderedIDs = Set(orderedQueue.map(\.id))
-        var nextQueue = queue
-        var nextOrdered = orderedQueue
+        guard isFavoritesQueue, let playing = currentSong, !addedIDs.isEmpty || !removedIDs.isEmpty else { return }
+        let previousDeferredID = deferredFavoriteRemovalID
+        if removedIDs.contains(playing.id) { deferredFavoriteRemovalID = playing.id }
+        if addedIDs.contains(playing.id) { deferredFavoriteRemovalID = nil }
+
+        // Preserve the exact current occurrence; delete removed favorites elsewhere,
+        // including history so repeat-all cannot bring them back.
+        let playingIndex = queue.indices.contains(currentIndex) && queue[currentIndex].id == playing.id
+            ? currentIndex : (queue.firstIndex(where: { $0.id == playing.id }) ?? currentIndex)
+        var nextIndex = playingIndex
+        var nextQueue: [Song] = []
+        nextQueue.reserveCapacity(queue.count)
+        for (index, song) in queue.enumerated() {
+            if removedIDs.contains(song.id) && index != playingIndex {
+                if index < playingIndex { nextIndex -= 1 }
+            } else {
+                nextQueue.append(song)
+            }
+        }
+        var nextOrdered = orderedQueue.filter { !removedIDs.contains($0.id) || $0.id == playing.id }
+        var queuedIDs = Set(nextQueue.map(\.id))
+        var orderedIDs = Set(nextOrdered.map(\.id))
         for id in ids where addedIDs.contains(id) {
             guard let song = store.song(withID: id) else { continue }
             if queuedIDs.insert(id).inserted {
                 if shuffle {
-                    let firstUpcoming = min(nextQueue.count, max(0, currentIndex + 1))
+                    let firstUpcoming = min(nextQueue.count, max(0, nextIndex + 1))
                     let index = Int.random(in: firstUpcoming...nextQueue.count)
                     nextQueue.insert(song, at: index)
                 } else {
@@ -426,11 +455,34 @@ final class AudioEngine: NSObject, ObservableObject {
             }
             if orderedIDs.insert(id).inserted { nextOrdered.append(song) }
         }
-        guard nextQueue.count != queue.count || nextOrdered.count != orderedQueue.count else { return }
+        let queueChanged = nextQueue.map(\.id) != queue.map(\.id)
+        let orderChanged = nextOrdered.map(\.id) != orderedQueue.map(\.id)
+        guard queueChanged || orderChanged || previousDeferredID != deferredFavoriteRemovalID else { return }
         orderedQueue = nextOrdered
-        if nextQueue.count != queue.count { queue = nextQueue }
+        if queueChanged {
+            queue = nextQueue
+            currentIndex = max(0, nextIndex)
+        }
         refreshPreparedNext()
         savePlayback()
+    }
+
+    private func finishRemovedFavoriteSession() {
+        if let id = deferredFavoriteRemovalID { queue.removeAll { $0.id == id } }
+        // There is no next eligible song in the selected repeat mode.
+        stop()
+        queue = []
+        currentIndex = 0
+    }
+
+    private func completeDeferredFavoriteRemoval(advancingTo song: Song) {
+        guard let id = deferredFavoriteRemovalID, id != song.id else { return }
+        let targetIndex = currentIndex
+        let removedBeforeTarget = queue.prefix(max(0, min(targetIndex, queue.count))).filter { $0.id == id }.count
+        queue.removeAll { $0.id == id }
+        orderedQueue.removeAll { $0.id == id }
+        currentIndex = max(0, targetIndex - removedBeforeTarget)
+        deferredFavoriteRemovalID = nil
     }
 
     private func refreshPreparedNext() {
@@ -447,13 +499,15 @@ final class AudioEngine: NSObject, ObservableObject {
     // MARK: - motor de crossfade
 
     private func nextAutomaticIndex() -> Int? {
-        guard !queue.isEmpty, repeatMode != .one else { return nil }
+        let removingCurrent = deferredFavoriteRemovalID != nil && deferredFavoriteRemovalID == currentSong?.id
+        guard !queue.isEmpty, repeatMode != .one || removingCurrent else { return nil }
         if currentIndex + 1 < queue.count { return currentIndex + 1 }
-        return repeatMode == .all ? 0 : nil
+        if repeatMode == .all, !removingCurrent || queue.count > 1 { return 0 }
+        return nil
     }
 
     private func repeatOneSong() -> Song? {
-        guard repeatMode == .one, let song = currentSong else { return nil }
+        guard repeatMode == .one, let song = currentSong, deferredFavoriteRemovalID != song.id else { return nil }
         return song
     }
 
@@ -507,6 +561,7 @@ final class AudioEngine: NSObject, ObservableObject {
             incoming.volume = volume
         }
         active = active == 0 ? 1 : 0
+        completeDeferredFavoriteRemoval(advancingTo: song)
         currentSong = song
         lastNowPlayingSecond = -1
         nowPlayingArtworkID = nil

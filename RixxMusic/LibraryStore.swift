@@ -2,10 +2,12 @@
 import CryptoKit
 import AVFoundation
 import SwiftUI
+import UIKit
 
 struct ImportSummary {
     var imported = 0
     var duplicates = 0
+    var replaced = 0
     var failures: [String] = []
     var songIDs: [String] = []
 }
@@ -81,7 +83,7 @@ final class LibraryStore: ObservableObject {
     private let sourceBookmarksURL: URL
     private var sourceBookmarks: [String: Data] = [:]
     private var externalSourceSongIDs: Set<String> = []
-    private let allowed = ["mp3", "m4a", "aac", "flac", "wav"]
+    private let allowed = ["mp3", "m4a", "aac", "flac", "wav", "aiff", "aif", "caf"]
     private var sortedCache: (SortMode, SortDirection, [Song])?
     private var sortedSubsetCache: (ids: [String], mode: SortMode, direction: SortDirection, songs: [Song])?
     private var playlistSongCache: [String: (SortMode, SortDirection, [Song])] = [:]
@@ -216,16 +218,51 @@ final class LibraryStore: ObservableObject {
         // Keep folder permissions alive until all child files have been copied.
         let scoped = urls.filter { $0.startAccessingSecurityScopedResource() }
         DispatchQueue.global(qos: .userInitiated).async {
-            let (songs, bookmarks, externalSourceIDs, summary) = self.prepareImport(
+            var (songs, bookmarks, externalSourceIDs, summary) = self.prepareImport(
                 urls,
                 existingSongs: existingSongs,
-                existingHashes: existingHashes
+                existingHashes: existingHashes, replacing: false
             )
+            if summary.duplicates > 0 {
+                let gate = DispatchSemaphore(value: 0)
+                var choice = 0
+                let count = summary.duplicates
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                    let alert = UIAlertController(title: "Canciones duplicadas", message: "\(count) coincidencias. ¿Reemplazar las canciones existentes?", preferredStyle: .alert)
+                    alert.addAction(UIAlertAction(title: "Reemplazar todas", style: .default) { _ in choice = 1; gate.signal() })
+                    alert.addAction(UIAlertAction(title: "Omitir duplicadas", style: .default) { _ in gate.signal() })
+                    alert.addAction(UIAlertAction(title: "Cancelar importación", style: .cancel) { _ in choice = 2; gate.signal() })
+                    guard var presenter = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).flatMap({ $0.windows }).first(where: { $0.isKeyWindow })?.rootViewController else { gate.signal(); return }
+                    while let next = presenter.presentedViewController { presenter = next }
+                    presenter.present(alert, animated: true)
+                }
+                gate.wait()
+                if choice != 0 {
+                    for song in songs { try? FileManager.default.removeItem(at: song.fileURL(self.musicDirectory)) }
+                    if choice == 1 {
+                        (songs, bookmarks, externalSourceIDs, summary) = self.prepareImport(urls, existingSongs: existingSongs, existingHashes: existingHashes, replacing: true)
+                    } else {
+                        songs = []; bookmarks = [:]; externalSourceIDs = []; summary = ImportSummary()
+                    }
+                }
+            }
             scoped.forEach { $0.stopAccessingSecurityScopedResource() }
             DispatchQueue.main.async {
                 var completedSummary = summary
                 if !songs.isEmpty {
-                    self.library.songs.append(contentsOf: songs)
+                    var updated = self.library.songs
+                    var indices = Dictionary(updated.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { first, _ in first })
+                    for song in songs {
+                        if let index = indices[song.id] {
+                            updated[index] = song
+                            self.sourceBookmarks.removeValue(forKey: song.id)
+                            self.externalSourceSongIDs.remove(song.id)
+                        } else {
+                            indices[song.id] = updated.count
+                            updated.append(song)
+                        }
+                    }
+                    self.library.songs = updated
                 }
                 if !bookmarks.isEmpty || !externalSourceIDs.isEmpty {
                     let previousBookmarks = self.sourceBookmarks
@@ -244,6 +281,11 @@ final class LibraryStore: ObservableObject {
                 }
                 if !songs.isEmpty {
                     self.save()
+                    self.libraryWriteQueue.sync {}
+                    let replaced = Set(songs.map { $0.id })
+                    for old in existingSongs where replaced.contains(old.id) {
+                        try? FileManager.default.removeItem(at: old.fileURL(self.musicDirectory))
+                    }
                 }
                 self.isImporting = false
                 completion(completedSummary)
@@ -254,7 +296,7 @@ final class LibraryStore: ObservableObject {
     private func prepareImport(
         _ urls: [URL],
         existingSongs: [Song],
-        existingHashes: Set<String>
+        existingHashes: Set<String>, replacing: Bool
     ) -> ([Song], [String: Data], Set<String>, ImportSummary) {
         var summary = ImportSummary()
         let files = urls.flatMap { collectFiles($0) }
@@ -265,6 +307,11 @@ final class LibraryStore: ObservableObject {
         var songIDsByHash = Dictionary(existingSongs.map { ($0.fileHash, $0.id) },
                                        uniquingKeysWith: { first, _ in first })
         var includedSongIDs = Set<String>()
+        func key(_ s: String) -> String { s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current).trimmingCharacters(in: .whitespacesAndNewlines) }
+        let byHash = Dictionary(existingSongs.map { ($0.fileHash, $0) }, uniquingKeysWith: { first, _ in first })
+        let byName = Dictionary(grouping: existingSongs, by: { key($0.originalName) })
+        let byTags = Dictionary(grouping: existingSongs, by: { key($0.title) + "|" + key($0.artist) + "|" + key($0.album) })
+        var replacedIDs = Set<String>()
 
         for source in files {
             let ext = source.pathExtension.lowercased()
@@ -277,9 +324,13 @@ final class LibraryStore: ObservableObject {
                 )
                 continue
             }
-            if seen.contains(hash) {
+            let incoming = MetadataReader.extract(url: source)
+            let tags = byTags[key(incoming.title) + "|" + key(incoming.artist) + "|" + key(incoming.album)] ?? []
+            let names = byName[key(source.lastPathComponent)] ?? []
+            let existing = byHash[hash] ?? (tags.count == 1 && !incoming.title.isEmpty && !incoming.artist.isEmpty ? tags.first : nil) ?? (names.count == 1 ? names.first : nil)
+            if (existing != nil || seen.contains(hash)) && (!replacing || existing == nil || replacedIDs.contains(existing!.id)) {
                 summary.duplicates += 1
-                if let songID = songIDsByHash[hash], includedSongIDs.insert(songID).inserted {
+                if let songID = existing?.id ?? songIDsByHash[hash], includedSongIDs.insert(songID).inserted {
                     summary.songIDs.append(songID)
                 }
                 if ext == "mp3", let existingSong = existingSongs.first(where: { $0.fileHash == hash }) {
@@ -299,7 +350,7 @@ final class LibraryStore: ObservableObject {
                 continue
             }
             var sourceBookmark: Data?
-            let songID = UUID().uuidString
+            let songID = existing?.id ?? UUID().uuidString
             if ext == "mp3" {
                 do {
                     sourceBookmark = try source.bookmarkData(
@@ -336,7 +387,7 @@ final class LibraryStore: ObservableObject {
                 fileName: fileName,
                 folder: folder,
                 duration: meta.duration,
-                dateAdded: Date().timeIntervalSince1970,
+                dateAdded: existing?.dateAdded ?? Date().timeIntervalSince1970,
                 originalName: source.lastPathComponent,
                 fileHash: hash,
                 extraMetadata: meta.extra,
@@ -354,7 +405,7 @@ final class LibraryStore: ObservableObject {
                 externalSourceIDs.insert(songID)
             }
             seen.insert(hash)
-            summary.imported += 1
+            if existing != nil { replacedIDs.insert(songID); summary.replaced += 1 } else { summary.imported += 1 }
         }
         return (importedSongs, bookmarks, externalSourceIDs, summary)
     }

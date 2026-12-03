@@ -86,8 +86,8 @@ struct PlaylistDetailView: View {
         )
     }
     private var importTypes: [UTType] {
-        var types: [UTType] = [.audio]
-        for ext in ["mp3", "m4a", "aac", "flac", "wav"] {
+        var types: [UTType] = []
+        for ext in ["mp3", "m4a", "aac", "flac", "wav", "aiff", "aif", "caf"] {
             if let type = UTType(filenameExtension: ext) { types.append(type) }
         }
         return types
@@ -309,7 +309,7 @@ struct PlaylistDetailView: View {
                         editor = nil
                         store.importURLs(urls) { summary in
                             let addedCount = store.add(songIDs: summary.songIDs, toPlaylist: playlistID)
-                            importMessage = "\(L("imported")): \(summary.imported) · \(L("duplicates")): \(summary.duplicates) · \(L("add_to_playlist")): \(addedCount)"
+                            importMessage = "\(L("imported")): \(summary.imported) · Reemplazadas: \(summary.replaced) · \(L("duplicates")): \(summary.duplicates) · \(L("add_to_playlist")): \(addedCount)"
                             if !summary.failures.isEmpty {
                                 importMessage += "\n\n\(summary.failures.joined(separator: "\n"))"
                             }

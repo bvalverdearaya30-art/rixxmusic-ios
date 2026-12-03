@@ -234,8 +234,8 @@ struct LibraryHomeView: View {
     @State private var importMessage = ""
 
     private var importTypes: [UTType] {
-        var types: [UTType] = [.audio, .folder]
-        for ext in ["mp3", "m4a", "aac", "flac", "wav"] {
+        var types: [UTType] = []
+        for ext in ["mp3", "m4a", "aac", "flac", "wav", "aiff", "aif", "caf"] {
             if let type = UTType(filenameExtension: ext) { types.append(type) }
         }
         return types
@@ -323,7 +323,7 @@ struct LibraryHomeView: View {
                     onPick: { urls in
                         showingImporter = false
                         store.importURLs(urls) { summary in
-                            importMessage = "\(L("imported")): \(summary.imported) · \(L("duplicates")): \(summary.duplicates)"
+                            importMessage = "\(L("imported")): \(summary.imported) · Reemplazadas: \(summary.replaced) · \(L("duplicates")): \(summary.duplicates)"
                             if !summary.failures.isEmpty {
                                 importMessage += "\n\n\(summary.failures.joined(separator: "\n"))"
                             }

@@ -554,7 +554,7 @@ struct AlbumDetailView: View {
                         RelatedAlbumCard(album: album)
                     }
                 }
-                .listRowInsets(EdgeInsets(top: 18, leading: 20, bottom: 8, trailing: 20))
+                .listRowInsets(EdgeInsets(top: 18, leading: 20, bottom: player.currentSong != nil && (moreSongs.isEmpty && appearingAlbums.isEmpty && featuredSongs.isEmpty) ? 0 : 8, trailing: 20))
                 .listRowSeparator(.hidden)
             }
 
@@ -567,7 +567,7 @@ struct AlbumDetailView: View {
                         RelatedSongCard(song: song, context: featuredSongs)
                     }
                 }
-                .listRowInsets(EdgeInsets(top: 18, leading: 20, bottom: 8, trailing: 20))
+                .listRowInsets(EdgeInsets(top: 18, leading: 20, bottom: player.currentSong != nil && (moreSongs.isEmpty) ? 0 : 8, trailing: 20))
                 .listRowSeparator(.hidden)
             }
 
@@ -577,7 +577,7 @@ struct AlbumDetailView: View {
                         RelatedSongCard(song: song, context: moreSongs)
                     }
                 }
-                .listRowInsets(EdgeInsets(top: 18, leading: 20, bottom: 8, trailing: 20))
+                .listRowInsets(EdgeInsets(top: 18, leading: 20, bottom: player.currentSong != nil && (true) ? 0 : 8, trailing: 20))
                 .listRowSeparator(.hidden)
             }
         }
@@ -1363,7 +1363,9 @@ private struct PlayerScrollClearance: ViewModifier {
     @EnvironmentObject private var player: AudioEngine
     func body(content: Content) -> some View {
         if #available(iOS 17.0, *) {
-            content.contentMargins(.bottom, player.currentSong == nil ? 0 : 70, for: .scrollContent)
+            // Match the compact player rather than reserving space for the old 61pt bar.
+            // Leave a small readable gap above its top edge at the end of a list.
+            content.contentMargins(.bottom, player.currentSong == nil ? 0 : MiniPlayerLayout.height + 6, for: .scrollContent)
         } else {
             content
         }

@@ -57,11 +57,11 @@ struct ContentView: View {
     var body: some View {
         Group {
             if #available(iOS 26.0, *) {
-                tabs
+                customTabContent
                     .safeAreaInset(edge: .bottom, spacing: 0) {
                         clearGlassTabBar
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 4)
+                            .padding(.horizontal, 20)
+                            .padding(.bottom, 4)
                     }
             } else {
                 tabs
@@ -98,6 +98,19 @@ struct ContentView: View {
         .rixxTabBarVisibility()
     }
 
+    private var customTabContent: some View {
+        ZStack {
+            ForEach([RootTab.playlists, .favorites, .search, .albums, .settings]) { tab in
+                tabContent(for: tab)
+                    .id(tabResetIDs[tab, default: 0])
+                    .opacity(selectedTab == tab ? 1 : 0)
+                    .allowsHitTesting(selectedTab == tab)
+                    .accessibilityHidden(selectedTab != tab)
+                    .zIndex(selectedTab == tab ? 1 : 0)
+            }
+        }
+    }
+
     @available(iOS 26.0, *)
     private var clearGlassTabBar: some View {
         HStack(spacing: 0) {
@@ -112,7 +125,7 @@ struct ContentView: View {
                             .font(.system(size: 11, weight: .semibold))
                             .lineLimit(1)
                     }
-                    .foregroundStyle(selectedTab == tab ? Color.accentColor : Color.primary)
+                    .foregroundStyle(selectedTab == tab ? store.settings.accentColor.color : Color.primary)
                     .frame(maxWidth: .infinity)
                     .frame(height: 58)
                     .background {
@@ -1336,7 +1349,7 @@ private struct PlayerScrollClearance: ViewModifier {
     @EnvironmentObject private var player: AudioEngine
     func body(content: Content) -> some View {
         if #available(iOS 17.0, *) {
-            content.contentMargins(.bottom, player.currentSong == nil ? 0 : 88, for: .scrollContent)
+            content.contentMargins(.bottom, player.currentSong == nil ? 0 : 84, for: .scrollContent)
         } else {
             content
         }

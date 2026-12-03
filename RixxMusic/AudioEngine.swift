@@ -64,6 +64,8 @@ final class AudioEngine: NSObject, ObservableObject {
     private var manuallyPaused = false
     private var orderedQueue: [Song] = []
     private var activePlaylistID: String?
+    private var isFavoritesQueue = false
+    private var observedFavoriteIDs = Set<String>()
     private var didRestorePlayback = false
     private var lastCheckpoint = Date.distantPast
     private struct PlaybackSnapshot: Codable {
@@ -75,13 +77,15 @@ final class AudioEngine: NSObject, ObservableObject {
         let context: String
         let playlistID: String?
         let shuffle: Bool
+        // Optional for compatibility with snapshots saved by older builds.
+        let isFavoritesQueue: Bool?
     }
     private var snapshotURL: URL { store.musicDirectory.deletingLastPathComponent().appendingPathComponent("playback-state.json") }
 
     func savePlayback() {
         guard let song = currentSong else { return }
         let time = currentPlayer.currentTime().seconds
-        let snapshot = PlaybackSnapshot(songID: song.id, position: time.isFinite ? max(0, time) : progress, queueIDs: queue.map(\.id), orderedIDs: orderedQueue.map(\.id), index: currentIndex, context: contextName, playlistID: activePlaylistID, shuffle: shuffle)
+        let snapshot = PlaybackSnapshot(songID: song.id, position: time.isFinite ? max(0, time) : progress, queueIDs: queue.map(\.id), orderedIDs: orderedQueue.map(\.id), index: currentIndex, context: contextName, playlistID: activePlaylistID, shuffle: shuffle, isFavoritesQueue: isFavoritesQueue)
         if let data = try? JSONEncoder().encode(snapshot) { try? data.write(to: snapshotURL, options: .atomic) }
         lastCheckpoint = Date()
     }
@@ -99,6 +103,8 @@ final class AudioEngine: NSObject, ObservableObject {
         currentIndex = queue.indices.contains(snapshot.index) && queue[snapshot.index].id == song.id ? snapshot.index : (queue.firstIndex(where: { $0.id == song.id }) ?? 0)
         contextName = snapshot.context
         activePlaylistID = snapshot.playlistID
+        isFavoritesQueue = snapshot.isFavoritesQueue ?? false
+        observedFavoriteIDs = Set(store.library.favoriteIDs)
         shuffle = snapshot.shuffle
         currentPlayer.replaceCurrentItem(with: item)
         currentSong = song
@@ -138,19 +144,24 @@ final class AudioEngine: NSObject, ObservableObject {
             .map(\.favoriteIDs)
             .removeDuplicates()
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.syncFavoriteCommand() }
+            .sink { [weak self] _ in
+                self?.syncFavoriteCommand()
+                self?.syncNewFavoritesIntoQueue()
+            }
         observeEnd(on: deckA)
         observeEnd(on: deckB)
     }
 
     // MARK: - transporte
 
-    func play(song: Song, context: [Song], name: String = "", playlistID: String? = nil) {
+    func play(song: Song, context: [Song], name: String = "", playlistID: String? = nil, isFavorites: Bool = false) {
         setup()
         var list = context.isEmpty ? [song] : context
         if !list.contains(where: { $0.id == song.id }) { list.insert(song, at: 0) }
         orderedQueue = list
         activePlaylistID = playlistID
+        isFavoritesQueue = isFavorites
+        observedFavoriteIDs = Set(store.library.favoriteIDs)
         preparedID = nil
         queue = shuffle ? PlaybackQueueOrder.shuffled(list, startingAt: song) : list
         currentIndex = queue.firstIndex(where: { $0.id == song.id }) ?? 0
@@ -158,11 +169,11 @@ final class AudioEngine: NSObject, ObservableObject {
         start(song: song, crossfade: false)
     }
 
-    func playShuffled(context: [Song], name: String = "", playlistID: String? = nil) {
+    func playShuffled(context: [Song], name: String = "", playlistID: String? = nil, isFavorites: Bool = false) {
         guard let first = context.randomElement() else { return }
         shuffle = true
         store.updateSettings { $0.shuffle = true }
-        play(song: first, context: context, name: name, playlistID: playlistID)
+        play(song: first, context: context, name: name, playlistID: playlistID, isFavorites: isFavorites)
     }
 
     func toggle() {
@@ -212,6 +223,8 @@ final class AudioEngine: NSObject, ObservableObject {
         try? FileManager.default.removeItem(at: snapshotURL)
         orderedQueue = []
         activePlaylistID = nil
+        isFavoritesQueue = false
+        observedFavoriteIDs.removeAll()
         progress = 0
         duration = 0
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
@@ -386,6 +399,38 @@ final class AudioEngine: NSObject, ObservableObject {
             restoreOrderedQueue(keeping: song)
             refreshPreparedNext()
         }
+    }
+
+    // Keep a Favorites session live while the user browses elsewhere.
+    // Only newly starred songs are added; manual queue edits remain intact.
+    private func syncNewFavoritesIntoQueue() {
+        let ids = store.library.favoriteIDs
+        let currentIDs = Set(ids)
+        let addedIDs = currentIDs.subtracting(observedFavoriteIDs)
+        observedFavoriteIDs = currentIDs
+        guard isFavoritesQueue, currentSong != nil, !addedIDs.isEmpty else { return }
+        var queuedIDs = Set(queue.map(\.id))
+        var orderedIDs = Set(orderedQueue.map(\.id))
+        var nextQueue = queue
+        var nextOrdered = orderedQueue
+        for id in ids where addedIDs.contains(id) {
+            guard let song = store.song(withID: id) else { continue }
+            if queuedIDs.insert(id).inserted {
+                if shuffle {
+                    let firstUpcoming = min(nextQueue.count, max(0, currentIndex + 1))
+                    let index = Int.random(in: firstUpcoming...nextQueue.count)
+                    nextQueue.insert(song, at: index)
+                } else {
+                    nextQueue.append(song)
+                }
+            }
+            if orderedIDs.insert(id).inserted { nextOrdered.append(song) }
+        }
+        guard nextQueue.count != queue.count || nextOrdered.count != orderedQueue.count else { return }
+        orderedQueue = nextOrdered
+        if nextQueue.count != queue.count { queue = nextQueue }
+        refreshPreparedNext()
+        savePlayback()
     }
 
     private func refreshPreparedNext() {

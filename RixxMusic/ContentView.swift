@@ -57,12 +57,16 @@ struct ContentView: View {
     var body: some View {
         Group {
             if #available(iOS 26.0, *) {
-                customTabContent
-                    .safeAreaInset(edge: .bottom, spacing: 0) {
-                        clearGlassTabBar
-                            .padding(.horizontal, 20)
-                            .padding(.bottom, 4)
-                    }
+                GeometryReader { geometry in
+                    let bottomAdjustment = max(0, geometry.safeAreaInsets.bottom - 18)
+                    customTabContent
+                        .safeAreaInset(edge: .bottom, spacing: 0) {
+                            clearGlassTabBar
+                                .padding(.horizontal, 20)
+                                .padding(.bottom, 4)
+                        }
+                        .padding(.bottom, -bottomAdjustment)
+                }
             } else {
                 tabs
             }

@@ -57,16 +57,7 @@ struct ContentView: View {
     var body: some View {
         Group {
             if #available(iOS 26.0, *) {
-                GeometryReader { geometry in
-                    let bottomAdjustment = max(0, geometry.safeAreaInsets.bottom - 18)
-                    customTabContent
-                        .safeAreaInset(edge: .bottom, spacing: 0) {
-                            clearGlassTabBar
-                                .padding(.horizontal, 20)
-                                .padding(.bottom, 4)
-                        }
-                        .padding(.bottom, -bottomAdjustment)
-                }
+                tabs.tabBarMinimizeBehavior(.never)
             } else {
                 tabs
             }
@@ -98,95 +89,6 @@ struct ContentView: View {
                 .id(tabResetIDs[.settings, default: 0])
                 .tabItem { Label(RootTab.settings.title, systemImage: RootTab.settings.icon) }
                 .tag(RootTab.settings)
-        }
-        .rixxTabBarVisibility()
-    }
-
-    private var customTabContent: some View {
-        ZStack {
-            ForEach([RootTab.playlists, .favorites, .search, .albums, .settings]) { tab in
-                tabContent(for: tab)
-                    .id(tabResetIDs[tab, default: 0])
-                    .opacity(selectedTab == tab ? 1 : 0)
-                    .allowsHitTesting(selectedTab == tab)
-                    .accessibilityHidden(selectedTab != tab)
-                    .zIndex(selectedTab == tab ? 1 : 0)
-            }
-        }
-    }
-
-    @State private var tabDragPosition: CGFloat? = nil
-
-    @available(iOS 26.0, *)
-    private var clearGlassTabBar: some View {
-        let items: [RootTab] = [.playlists, .favorites, .search, .albums, .settings]
-        return GeometryReader { geometry in
-            let width = geometry.size.width / CGFloat(items.count)
-            let selectedIndex = items.firstIndex(of: selectedTab) ?? 0
-            let position = tabDragPosition ?? (CGFloat(selectedIndex) + 0.5) * width
-            let previewIndex = min(items.count - 1, max(0, Int(position / max(width, 1))))
-            let bubbleWidth = width * (tabDragPosition == nil ? 1.25 : 1.50)
-            ZStack(alignment: .leading) {
-                Capsule()
-                    .fill(Color.clear)
-                    .frame(width: bubbleWidth, height: tabDragPosition == nil ? 58 : 68)
-                    .glassEffect(.clear, in: Capsule())
-                    .offset(x: position - bubbleWidth / 2)
-                    .animation(.easeInOut(duration: 0.16), value: tabDragPosition != nil)
-                    .allowsHitTesting(false)
-                    .animation(tabDragPosition == nil ? .spring(response: 0.32, dampingFraction: 0.82) : nil, value: position)
-                HStack(spacing: 0) {
-                    ForEach(items) { tab in
-                        Button {
-                            withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
-                                tabSelection.wrappedValue = tab
-                            }
-                        } label: {
-                            VStack(spacing: 3) {
-                                Image(systemName: tab.icon)
-                                    .font(.system(size: 24, weight: .semibold))
-                                Text(tab.title)
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .lineLimit(1)
-                            }
-                            .foregroundStyle(items[previewIndex] == tab ? store.settings.accentColor.color : Color.primary)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 58)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(selectedTab == tab ? .isSelected : [])
-                    }
-                }
-            }
-            .contentShape(Rectangle())
-            .highPriorityGesture(
-                DragGesture(minimumDistance: 8, coordinateSpace: .local)
-                    .onChanged { value in
-                        guard width > 0 else { return }
-                        tabDragPosition = min(geometry.size.width - width / 2, max(width / 2, value.location.x))
-                    }
-                    .onEnded { value in
-                        guard width > 0 else { tabDragPosition = nil; return }
-                        let index = min(items.count - 1, max(0, Int(value.location.x / width)))
-                        withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
-                            if selectedTab != items[index] {
-                                tabSelection.wrappedValue = items[index]
-                            }
-                            tabDragPosition = nil
-                        }
-                    }
-            )
-        }
-        .frame(height: 58)
-        .padding(3)
-        .background {
-            Capsule()
-                .fill(Color.clear)
-                .frame(height: tabDragPosition == nil ? 64 : 56)
-                .glassEffect(.clear, in: Capsule())
-                .animation(.easeInOut(duration: 0.16), value: tabDragPosition != nil)
-                .allowsHitTesting(false)
         }
     }
 
@@ -1396,7 +1298,7 @@ private struct PlayerScrollClearance: ViewModifier {
     @EnvironmentObject private var player: AudioEngine
     func body(content: Content) -> some View {
         if #available(iOS 17.0, *) {
-            content.contentMargins(.bottom, player.currentSong == nil ? 0 : 136, for: .scrollContent)
+            content.contentMargins(.bottom, player.currentSong == nil ? 0 : 135, for: .scrollContent)
         } else {
             content
         }
@@ -1409,16 +1311,3 @@ extension View {
     }
 }
 
-
-private extension View {
-    @ViewBuilder
-    func rixxTabBarVisibility() -> some View {
-        if #available(iOS 26.0, *) {
-            self.toolbar(.hidden, for: .tabBar)
-        } else if #available(iOS 16.0, *) {
-            self.toolbarBackground(.hidden, for: .tabBar)
-        } else {
-            self
-        }
-    }
-}

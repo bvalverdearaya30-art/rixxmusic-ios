@@ -440,19 +440,19 @@ private struct PlayerCollapseOverlay: View, Animatable {
 private struct MarqueeSongTitle: View {
     let text: String
 
-    private let font = UIFont.systemFont(ofSize: 20, weight: .semibold)
-    private let swiftUIFont = Font.system(size: 20, weight: .semibold, design: .default)
+    private let font = UIFont.systemFont(ofSize: 19, weight: .regular)
 
     var body: some View {
         MarqueeText(
             text: text,
-            font: swiftUIFont,
+            font: .system(size: 19, weight: .regular, design: .default),
             measurementFont: font,
             color: .white,
             lineLimit: 1,
-            lineHeight: 23,
-            scrollingHeight: 23
+            lineHeight: 22,
+            scrollingHeight: 22
         )
+        .frame(height: 22, alignment: .leading)
     }
 }
 

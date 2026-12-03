@@ -67,7 +67,7 @@ struct FullPlayerView: View {
                                         .frame(width: 36, height: 36).background(.white.opacity(0.17), in: Circle())
                                 }.accessibilityLabel(Text("Más opciones"))
                             }
-                            PlaybackProgressView(clock: player.clock, player: player).padding(.top, 19)
+                            PlaybackProgressView(clock: player.clock, player: player).id(song.id).padding(.top, 19)
                             HStack {
                                 Button { player.previous() } label: { Image(systemName: "backward.fill").font(.system(size: 30)) }
                                     .frame(maxWidth: .infinity).accessibilityLabel(Text("Anterior"))
@@ -335,41 +335,47 @@ private struct MarqueeScrollingLabel: View {
     }
 }
 
-private enum PlaybackBarStyle {
-    static let restingHeight: CGFloat = 6
-    static let activeHeight: CGFloat = 12
-    static let spring = Animation.spring(response: 0.28, dampingFraction: 0.85, blendDuration: 0.12)
-    static func track(_ active: Bool) -> Color { Color.white.opacity(0.16) }
-    static func fill(_ active: Bool) -> Color { active ? .white : Color.white.opacity(0.55) }
-}
-
-private struct PlaybackCapsuleTrack: View {
-    let width: CGFloat
-    let fraction: CGFloat
-    let active: Bool
-    var body: some View {
-        let w = max(0, width)
-        let f = min(1, max(0, fraction))
-        ZStack(alignment: .leading) {
-            Capsule().fill(PlaybackBarStyle.track(active))
-            Capsule().fill(PlaybackBarStyle.fill(active)).frame(width: w * f)
-        }
-        .frame(width: w, height: active ? PlaybackBarStyle.activeHeight : PlaybackBarStyle.restingHeight)
-        .animation(PlaybackBarStyle.spring, value: active)
-    }
-}
-
+// Use the public system controls so iOS owns slider appearance and touch animations.
 private struct PlaybackProgressView: View {
     @ObservedObject var clock: PlaybackClock
     let player: AudioEngine
     @State private var dragging: Double?
-    private var maximum: Double { max(1, clock.duration) }
-    private var elapsed: Double { min(maximum, max(0, dragging ?? clock.progress)) }
+    @State private var isEditing = false
+
+    private var maximum: Double { clock.duration.isFinite ? max(1, clock.duration) : 1 }
+    private var elapsed: Double {
+        let value = dragging ?? clock.progress
+        return value.isFinite ? min(maximum, max(0, value)) : 0
+    }
+
     var body: some View {
         VStack(spacing: 2) {
-            PlayerTrackSlider(value: Binding(get: { elapsed }, set: { dragging = $0 }), maximum: maximum, onEditingChanged: { editing in
-                if !editing, let value = dragging { player.seek(to: value); dragging = nil }
-            })
+            Slider(
+                value: Binding(
+                    get: { elapsed },
+                    set: { value in
+                        if isEditing {
+                            dragging = value
+                        } else {
+                            // VoiceOver and other non-drag adjustments must seek too.
+                            player.seek(to: value)
+                        }
+                    }
+                ),
+                in: 0...maximum,
+                onEditingChanged: { editing in
+                    if editing {
+                        isEditing = true
+                    } else {
+                        if let target = dragging { player.seek(to: target) }
+                        dragging = nil
+                        isEditing = false
+                    }
+                }
+            )
+            .tint(.white)
+            .frame(height: 28)
+            .accessibilityLabel(Text("Progreso de reproducción"))
             HStack { Text(formattedTime(elapsed)); Spacer(); Text("-" + formattedTime(maximum - elapsed)) }
                 .font(.caption2.monospacedDigit()).foregroundColor(.white.opacity(0.65))
         }
@@ -377,42 +383,32 @@ private struct PlaybackProgressView: View {
 }
 
 private struct PlaybackVolumeView: View {
-    @State private var level: Float = AVAudioSession.sharedInstance().outputVolume
-    @State private var active = false
-    @State private var volumeController = SystemVolumeController()
-
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: "speaker.fill")
                 .frame(width: 18, height: 28, alignment: .center)
-            GeometryReader { geo in
-                let width = max(1, geo.size.width)
-                ZStack {
-                    PlaybackCapsuleTrack(width: width, fraction: CGFloat(Double(level)), active: active)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 0).onChanged { gesture in
-                    if !active { active = true }
-                    let next = Float(min(1, max(0, gesture.location.x / width)))
-                    if level != next { level = next }
-                    volumeController.setVolume(next)
-                }.onEnded { _ in active = false })
-            }
-            .frame(height: 28)
-            .background {
-                HiddenSystemVolumeSlider(controller: volumeController, level: $level, active: $active)
-                    .frame(width: 1, height: 1)
-                    .allowsHitTesting(false)
-                    .opacity(0.01)
-            }
-            .accessibilityLabel(Text(L("device_volume")))
+            NativeSystemVolumeSlider()
+                .frame(maxWidth: .infinity)
+                .frame(height: 28)
+                .accessibilityLabel(Text(L("device_volume")))
             Image(systemName: "speaker.wave.3.fill")
                 .frame(width: 22, height: 28, alignment: .center)
         }
         .foregroundColor(.white.opacity(0.75))
     }
+}
+
+private struct NativeSystemVolumeSlider: UIViewRepresentable {
+    func makeUIView(context: Context) -> MPVolumeView {
+        let view = MPVolumeView(frame: .zero)
+        view.showsVolumeSlider = true
+        view.showsRouteButton = false
+        view.tintColor = .white
+        view.backgroundColor = .clear
+        return view
+    }
+
+    func updateUIView(_ uiView: MPVolumeView, context: Context) {}
 }
 
 private struct AirPlayRoutePickerView: UIViewRepresentable {
@@ -427,140 +423,6 @@ private struct AirPlayRoutePickerView: UIViewRepresentable {
     func updateUIView(_ uiView: AVRoutePickerView, context: Context) {
         uiView.tintColor = .white
         uiView.activeTintColor = .white
-    }
-}
-
-// System volume still routes through MPVolumeView/UISlider so hardware and route
-// behavior remain native. Touch handling lives in SwiftUI for smooth tracking;
-// KVO updates are ignored while dragging to avoid feedback lag.
-private final class SystemVolumeController {
-    weak var volumeView: MPVolumeView?
-    weak var slider: UISlider?
-
-    func capture(from view: MPVolumeView) {
-        volumeView = view
-        if let found = view.embeddedVolumeSlider() {
-            slider = found
-        }
-    }
-
-    func refreshSlider() {
-        guard let view = volumeView else { return }
-        if let found = view.embeddedVolumeSlider() {
-            slider = found
-        }
-    }
-
-    func setVolume(_ value: Float) {
-        let clamped = min(1, max(0, value))
-        refreshSlider()
-        guard let slider else { return }
-        if abs(slider.value - clamped) > 0.0001 {
-            slider.value = clamped
-            slider.sendActions(for: .valueChanged)
-        }
-    }
-}
-
-private extension UIView {
-    func embeddedVolumeSlider() -> UISlider? {
-        if let slider = self as? UISlider { return slider }
-        for subview in subviews {
-            if let found = subview.embeddedVolumeSlider() { return found }
-        }
-        return nil
-    }
-}
-
-private struct HiddenSystemVolumeSlider: UIViewRepresentable {
-    let controller: SystemVolumeController
-    @Binding var level: Float
-    @Binding var active: Bool
-    func makeCoordinator() -> Coordinator { Coordinator(controller: controller, level: $level, active: $active) }
-
-    func makeUIView(context: Context) -> MPVolumeView {
-        let view = MPVolumeView(frame: .zero)
-        view.showsVolumeSlider = true
-        view.showsRouteButton = false
-        view.alpha = 0.02
-        view.isUserInteractionEnabled = false
-        let clearTrack = UIGraphicsImageRenderer(size: CGSize(width: 1, height: 1)).image { _ in }
-            .resizableImage(withCapInsets: .zero, resizingMode: .stretch)
-        let clearThumb = UIGraphicsImageRenderer(size: CGSize(width: 1, height: 1)).image { _ in }
-        for state in [UIControl.State.normal, .highlighted, .selected, .disabled] {
-            view.setVolumeThumbImage(clearThumb, for: state)
-            view.setMinimumVolumeSliderImage(clearTrack, for: state)
-            view.setMaximumVolumeSliderImage(clearTrack, for: state)
-        }
-        context.coordinator.attach(view)
-        return view
-    }
-
-    func updateUIView(_ uiView: MPVolumeView, context: Context) {
-        context.coordinator.attach(uiView)
-    }
-
-    static func dismantleUIView(_ uiView: MPVolumeView, coordinator: Coordinator) { coordinator.stopObserving() }
-
-    final class Coordinator: NSObject {
-        let controller: SystemVolumeController
-        @Binding var level: Float
-        @Binding var active: Bool
-        private weak var volumeView: MPVolumeView?
-        private var observation: NSKeyValueObservation?
-        private var foregroundObserver: NSObjectProtocol?
-
-        init(controller: SystemVolumeController, level: Binding<Float>, active: Binding<Bool>) {
-            self.controller = controller
-            _level = level
-            _active = active
-        }
-
-        func attach(_ view: MPVolumeView) {
-            volumeView = view
-            controller.capture(from: view)
-            if observation == nil { startObserving() }
-            // MPVolumeView may create its internal slider asynchronously.
-            DispatchQueue.main.async { [weak self, weak view] in
-                guard let self, let view else { return }
-                self.controller.capture(from: view)
-            }
-        }
-
-        private func startObserving() {
-            observation = AVAudioSession.sharedInstance().observe(\.outputVolume, options: [.initial, .new]) { [weak self] session, _ in
-                DispatchQueue.main.async {
-                    guard let self, !self.active else { return }
-                    let v = session.outputVolume
-                    if self.level != v { self.level = v }
-                }
-            }
-            foregroundObserver = NotificationCenter.default.addObserver(
-                forName: UIApplication.didBecomeActiveNotification,
-                object: nil,
-                queue: .main
-            ) { [weak self] _ in
-                guard let self else { return }
-                if let view = self.volumeView { self.controller.capture(from: view) }
-                let v = AVAudioSession.sharedInstance().outputVolume
-                if !self.active, self.level != v { self.level = v }
-                // Re-capture after return from background in case MPVolumeView rebuilt its slider.
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
-                    guard let self, let view = self.volumeView else { return }
-                    self.controller.capture(from: view)
-                }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-                    guard let self, let view = self.volumeView else { return }
-                    self.controller.capture(from: view)
-                }
-            }
-        }
-
-        func stopObserving() {
-            observation?.invalidate(); observation = nil
-            if let foregroundObserver { NotificationCenter.default.removeObserver(foregroundObserver) }
-            foregroundObserver = nil
-        }
     }
 }
 
@@ -689,40 +551,5 @@ private struct QueueSongSearchView: View {
             .onAppear { searchFocused = true }
         }
         .navigationViewStyle(.stack)
-    }
-}
-
-// Slim glass-style track with touch and VoiceOver adjustment.
-private struct PlayerTrackSlider: View {
-    @Binding var value: Double
-    let maximum: Double
-    var onEditingChanged: (Bool) -> Void = { _ in }
-    @State private var editing = false
-
-    var body: some View {
-        GeometryReader { geo in
-            let width = max(1, geo.size.width)
-            let fraction = min(1, max(0, value / max(maximum, 0.001)))
-            PlaybackCapsuleTrack(width: width, fraction: CGFloat(fraction), active: editing)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-                .contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 0).onChanged { gesture in
-                    if !editing { editing = true; onEditingChanged(true) }
-                    value = Double(min(1, max(0, gesture.location.x / width))) * maximum
-                }.onEnded { _ in editing = false; onEditingChanged(false) })
-        }
-        .frame(height: 28)
-        .accessibilityElement()
-        .accessibilityLabel(Text("Progreso de reproducción"))
-        .accessibilityValue(Text("\(Int(value / max(maximum, 0.001) * 100))%"))
-        .accessibilityAdjustableAction { direction in
-            onEditingChanged(true)
-            switch direction {
-            case .increment: value = min(maximum, value + maximum / 20)
-            case .decrement: value = max(0, value - maximum / 20)
-            @unknown default: break
-            }
-            onEditingChanged(false)
-        }
     }
 }

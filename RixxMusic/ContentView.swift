@@ -111,34 +111,68 @@ struct ContentView: View {
         }
     }
 
+    @State private var tabDragPosition: CGFloat? = nil
+
     @available(iOS 26.0, *)
     private var clearGlassTabBar: some View {
-        HStack(spacing: 0) {
-            ForEach([RootTab.playlists, .favorites, .search, .albums, .settings]) { tab in
-                Button {
-                    tabSelection.wrappedValue = tab
-                } label: {
-                    VStack(spacing: 3) {
-                        Image(systemName: tab.icon)
-                            .font(.system(size: 24, weight: .semibold))
-                        Text(tab.title)
-                            .font(.system(size: 11, weight: .semibold))
-                            .lineLimit(1)
+        let items: [RootTab] = [.playlists, .favorites, .search, .albums, .settings]
+        return GeometryReader { geometry in
+            let width = geometry.size.width / CGFloat(items.count)
+            let selectedIndex = items.firstIndex(of: selectedTab) ?? 0
+            let position = tabDragPosition ?? (CGFloat(selectedIndex) + 0.5) * width
+            let previewIndex = min(items.count - 1, max(0, Int(position / max(width, 1))))
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(Color.primary.opacity(0.07))
+                    .glassEffect(.clear.interactive(), in: Capsule())
+                    .frame(width: width, height: 58)
+                    .offset(x: position - width / 2)
+                    .allowsHitTesting(false)
+                    .animation(tabDragPosition == nil ? .spring(response: 0.32, dampingFraction: 0.82) : nil, value: position)
+                HStack(spacing: 0) {
+                    ForEach(items) { tab in
+                        Button {
+                            withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+                                tabSelection.wrappedValue = tab
+                            }
+                        } label: {
+                            VStack(spacing: 3) {
+                                Image(systemName: tab.icon)
+                                    .font(.system(size: 24, weight: .semibold))
+                                Text(tab.title)
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .lineLimit(1)
+                            }
+                            .foregroundStyle(items[previewIndex] == tab ? store.settings.accentColor.color : Color.primary)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 58)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(selectedTab == tab ? .isSelected : [])
                     }
-                    .foregroundStyle(selectedTab == tab ? store.settings.accentColor.color : Color.primary)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 58)
-                    .background {
-                        if selectedTab == tab {
-                            Capsule().fill(Color.primary.opacity(0.07))
+                }
+            }
+            .contentShape(Rectangle())
+            .highPriorityGesture(
+                DragGesture(minimumDistance: 8, coordinateSpace: .local)
+                    .onChanged { value in
+                        guard width > 0 else { return }
+                        tabDragPosition = min(geometry.size.width - width / 2, max(width / 2, value.location.x))
+                    }
+                    .onEnded { value in
+                        guard width > 0 else { tabDragPosition = nil; return }
+                        let index = min(items.count - 1, max(0, Int(value.location.x / width)))
+                        withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+                            if selectedTab != items[index] {
+                                tabSelection.wrappedValue = items[index]
+                            }
+                            tabDragPosition = nil
                         }
                     }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(selectedTab == tab ? .isSelected : [])
-            }
+            )
         }
+        .frame(height: 58)
         .padding(3)
         .glassEffect(.clear, in: Capsule())
     }

@@ -93,7 +93,7 @@ struct FullPlayerView: View {
                                 .padding(.top, 28)
                             HStack(spacing: max(12, min(64, geo.size.width * 0.26 - 48))) {
                                 Button { player.previous() } label: {
-                                    Image(systemName: "backward.fill").font(.system(size: 29))
+                                    Image(systemName: "backward.fill").font(.system(size: 27))
                                         .frame(width: 48, height: 48).contentShape(Rectangle())
                                 }
                                 .accessibilityLabel(Text("Anterior"))
@@ -103,7 +103,7 @@ struct FullPlayerView: View {
                                 }
                                 .accessibilityLabel(Text(player.isPlaying ? "Pausar" : "Reproducir"))
                                 Button { player.next() } label: {
-                                    Image(systemName: "forward.fill").font(.system(size: 29))
+                                    Image(systemName: "forward.fill").font(.system(size: 27))
                                         .frame(width: 48, height: 48).contentShape(Rectangle())
                                 }
                                 .accessibilityLabel(Text("Siguiente"))

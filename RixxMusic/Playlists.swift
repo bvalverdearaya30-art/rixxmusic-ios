@@ -630,30 +630,17 @@ private struct PlaylistDuplicatesView: View {
                     }
                 }
             }
-            .safeAreaInset(edge: .bottom) {
-                if !matches.isEmpty {
-                    VStack(spacing: 8) {
-                        Text("\(selected.count) canciones seleccionadas")
-                            .font(.caption).foregroundColor(.secondary)
-                        if matches.contains(where: { group in group.allSatisfy { selected.contains($0.id) } }) {
-                            Text("Conserva al menos una canción de cada grupo.")
-                                .font(.caption).foregroundColor(.secondary)
-                        }
-                        Button(role: .destructive) { confirmingFiles = true } label: {
-                            Label("Eliminar de archivos y de playlists", systemImage: "trash")
-                                .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(.red)
-                        .disabled(selected.isEmpty || matches.contains { group in group.allSatisfy { selected.contains($0.id) } } || store.isImporting)
-                    }
-                    .padding()
-                    .background(.regularMaterial)
-                }
-            }
             .navigationTitle("Duplicados")
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button(L("done")) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    HStack(spacing: 12) {
+                        Button("Eliminar", role: .destructive) { confirmingFiles = true }
+                            .font(.subheadline)
+                            .foregroundColor(.red)
+                            .disabled(selected.isEmpty || matches.contains { group in group.allSatisfy { selected.contains($0.id) } } || store.isImporting)
+                        Button(L("done")) { dismiss() }
+                    }
+                }
             }
             .confirmationDialog("¿Eliminar los archivos originales seleccionados?", isPresented: $confirmingFiles, titleVisibility: .visible) {
                 Button("Eliminar definitivamente", role: .destructive) {

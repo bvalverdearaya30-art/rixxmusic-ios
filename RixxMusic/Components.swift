@@ -358,11 +358,15 @@ struct CollectionDetailHeader: View {
                 circularAction("shuffle", label: L("shuffle"), disabled: isDisabled, action: onShuffle)
 
                 Button(action: onPlay) {
-                    Label(L("play"), systemImage: "play.fill")
-                        .font(.system(size: 17, weight: .semibold))
-                        .frame(width: 158, height: 48)
-                        .background(Color.accentColor, in: Capsule())
-                        .foregroundColor(.white)
+                    HStack(spacing: 8) {
+                        Image(systemName: "play.fill")
+                            .font(.system(size: 14, weight: .semibold))
+                        Text(L("play"))
+                            .font(.system(size: 16, weight: .bold))
+                    }
+                    .foregroundColor(.black)
+                    .frame(width: 160, height: 48)
+                    .background(Color.white, in: Capsule())
                 }
                 .buttonStyle(.plain)
                 .disabled(isDisabled)
@@ -380,10 +384,10 @@ struct CollectionDetailHeader: View {
     private func circularAction(_ symbol: String, label: String, disabled: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 20, weight: .semibold))
+                .font(.system(size: 18, weight: .semibold))
                 .frame(width: 48, height: 48)
-                .background(Color.primary.opacity(0.08), in: Circle())
-                .foregroundColor(.accentColor)
+                .background(Color.white.opacity(0.10), in: Circle())
+                .foregroundColor(.white)
         }
         .buttonStyle(.plain)
         .disabled(disabled)

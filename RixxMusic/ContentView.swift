@@ -543,6 +543,7 @@ struct AlbumDetailView: View {
             )
             .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
             .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
 
             // Use the actual ID3 track number; fall back to its position in
             // the already disc/track-sorted album when metadata is missing.
@@ -551,6 +552,7 @@ struct AlbumDetailView: View {
                         albumTrackNumber: index + 1,
                         albumPrimaryArtist: AlbumOrganizer.primaryArtist(in: songs.first?.displayArtist ?? album.artist))
                     .listRowInsets(EdgeInsets(top: 5, leading: 8, bottom: 5, trailing: 20))
+                    .listRowBackground(Color.clear)
             }
 
             if !moreAlbums.isEmpty {
@@ -561,6 +563,7 @@ struct AlbumDetailView: View {
                 }
                 .listRowInsets(EdgeInsets(top: 18, leading: 20, bottom: player.currentSong != nil && (moreSongs.isEmpty && appearingAlbums.isEmpty && featuredSongs.isEmpty) ? 0 : 8, trailing: 20))
                 .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
             }
 
             if !appearingAlbums.isEmpty || !featuredSongs.isEmpty {
@@ -574,6 +577,7 @@ struct AlbumDetailView: View {
                 }
                 .listRowInsets(EdgeInsets(top: 18, leading: 20, bottom: player.currentSong != nil && (moreSongs.isEmpty) ? 0 : 8, trailing: 20))
                 .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
             }
 
             if !moreSongs.isEmpty {
@@ -584,10 +588,34 @@ struct AlbumDetailView: View {
                 }
                 .listRowInsets(EdgeInsets(top: 18, leading: 20, bottom: player.currentSong != nil && (true) ? 0 : 8, trailing: 20))
                 .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
             }
         }
         .playerScrollClearance()
         .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .background {
+            GeometryReader { geo in
+                ZStack {
+                    Color.black
+                    if let data = store.albumArtwork(for: album),
+                       let image = ArtworkCache.shared.image(data, pixels: 400) {
+                        Image(uiImage: image).resizable().scaledToFill()
+                            .frame(width: geo.size.width, height: geo.size.height)
+                            .clipped().blur(radius: 55).scaleEffect(1.35).opacity(0.85)
+                    } else {
+                        LinearGradient(colors: [.petalDeep, .black], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    }
+                    LinearGradient(colors: [Color(red: 0.19, green: 0.20, blue: 0.29).opacity(0.40), .black.opacity(0.30), Color(red: 0.08, green: 0.13, blue: 0.24).opacity(0.65)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                }
+                .clipped()
+            }
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+        }
+        .environment(\.colorScheme, .dark)
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .toolbarColorScheme(.dark, for: .navigationBar)
         .navigationTitle(MusicTypography.title(album.title))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

@@ -129,7 +129,8 @@ struct FullPlayerView: View {
                             Button { cycleRepeat() } label: {
                                 Image(systemName: player.repeatMode == .one ? "repeat.1" : "repeat")
                                     .font(.system(size: 20, weight: .regular))
-                                    .foregroundColor(.white.opacity(player.repeatMode == .off ? 0.55 : 1))
+                                    .foregroundColor(FullPlayerFooterStyle.iconTint)
+                                    .background { if player.repeatMode != .off { Circle().fill(Color.white.opacity(0.12)).frame(width: 29, height: 29) } }
                                     .frame(width: 44, height: 44)
                             }
                             .accessibilityLabel(Text("Repetir"))
@@ -137,7 +138,8 @@ struct FullPlayerView: View {
                             Button { toggleShuffle() } label: {
                                 Image(systemName: "shuffle")
                                     .font(.system(size: 20, weight: .regular))
-                                    .foregroundColor(.white.opacity(player.shuffle ? 1 : 0.55))
+                                    .foregroundColor(FullPlayerFooterStyle.iconTint)
+                                    .background { if player.shuffle { Circle().fill(Color.white.opacity(0.12)).frame(width: 29, height: 29) } }
                                     .frame(width: 44, height: 44)
                             }
                             .accessibilityLabel(Text("Aleatorio"))
@@ -149,7 +151,7 @@ struct FullPlayerView: View {
                             Button { showQueue = true } label: {
                                 Image(systemName: "list.bullet")
                                     .font(.system(size: 21, weight: .regular))
-                                    .foregroundColor(.white.opacity(0.55))
+                                    .foregroundColor(FullPlayerFooterStyle.iconTint)
                                     .frame(width: 44, height: 44)
                             }
                             .accessibilityLabel(Text(L("queue")))
@@ -732,18 +734,24 @@ private struct PlaybackVolumeView: View {
     }
 }
 
+// Colors sampled from the Apple Music reference's lower controls.
+private enum FullPlayerFooterStyle {
+    static let iconTint = Color(red: 143.0 / 255, green: 143.0 / 255, blue: 131.0 / 255)
+    static let airPlayTint = UIColor(red: 165.0 / 255, green: 167.0 / 255, blue: 162.0 / 255, alpha: 1)
+}
+
 private struct AirPlayRoutePickerView: UIViewRepresentable {
     func makeUIView(context: Context) -> AVRoutePickerView {
         let view = AVRoutePickerView(frame: .zero)
         view.backgroundColor = .clear
-        view.tintColor = .white
-        view.activeTintColor = .white
+        view.tintColor = FullPlayerFooterStyle.airPlayTint
+        view.activeTintColor = FullPlayerFooterStyle.airPlayTint
         view.prioritizesVideoDevices = false
         return view
     }
     func updateUIView(_ uiView: AVRoutePickerView, context: Context) {
-        uiView.tintColor = .white
-        uiView.activeTintColor = .white
+        uiView.tintColor = FullPlayerFooterStyle.airPlayTint
+        uiView.activeTintColor = FullPlayerFooterStyle.airPlayTint
     }
 }
 

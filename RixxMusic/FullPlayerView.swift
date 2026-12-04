@@ -699,9 +699,17 @@ private struct PlaybackProgressView: View {
                 .font(.system(size: 10, weight: .regular).monospacedDigit()).foregroundColor(.white.opacity(0.45))
                 .overlay(alignment: .center) {
                     HStack(spacing: 2) {
-                        Image(systemName: "dolby.logo")
-                            .font(.system(size: 10, weight: .regular))
-                            .frame(width: 13, height: 11)
+                        Path { p in
+                            p.move(to: CGPoint(x: 0, y: 0))
+                            p.addQuadCurve(to: CGPoint(x: 0, y: 11), control: CGPoint(x: 11, y: 5.5))
+                            p.closeSubpath()
+                            p.move(to: CGPoint(x: 13, y: 0))
+                            p.addQuadCurve(to: CGPoint(x: 13, y: 11), control: CGPoint(x: 2, y: 5.5))
+                            p.closeSubpath()
+                        }
+                        .fill(Color.white.opacity(0.45))
+                        .frame(width: 13, height: 11)
+                        .accessibilityHidden(true)
                         Text("Dolby Atmos")
                             .font(.system(size: 11.5, weight: .regular))
                             .lineLimit(1)

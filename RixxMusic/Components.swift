@@ -335,24 +335,32 @@ struct CollectionDetailHeader: View {
     let onShuffle: () -> Void
     let onPlay: () -> Void
     let onAdd: () -> Void
+    var usesAlbumLayout = false
 
     var body: some View {
         VStack(spacing: 0) {
-            ArtworkView(artworkData, cornerRadius: 4, contentMode: .fit)
-                .aspectRatio(ArtworkCache.aspectRatio(artworkData), contentMode: .fit)
-                .frame(maxWidth: .infinity)
+            if usesAlbumLayout {
+                let side = UIScreen.main.bounds.width * (463.0 / 710.0)
+                ArtworkView(artworkData, cornerRadius: 9, contentMode: .fill)
+                    .frame(width: side, height: side)
+                    .clipped()
+            } else {
+                ArtworkView(artworkData, cornerRadius: 4, contentMode: .fit)
+                    .aspectRatio(ArtworkCache.aspectRatio(artworkData), contentMode: .fit)
+                    .frame(maxWidth: .infinity)
+            }
 
             MusicTypography.title(title)
-                .font(.title2.weight(.bold))
+                .font(usesAlbumLayout ? .system(size: 19, weight: .bold) : .title2.weight(.bold))
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
-                .padding(.top, 46)
+                .padding(.top, usesAlbumLayout ? 22 : 46)
 
-            MusicTypography.secondary(subtitle)
-                .font(.system(size: 17, weight: .medium))
+            (usesAlbumLayout ? Text(subtitle).foregroundColor(.white) : MusicTypography.secondary(subtitle))
+                .font(.system(size: usesAlbumLayout ? 16 : 17, weight: .medium))
                 .multilineTextAlignment(.center)
                 .lineLimit(1)
-                .padding(.top, 4)
+                .padding(.top, usesAlbumLayout ? 5 : 4)
 
             HStack(spacing: 14) {
                 circularAction("shuffle", label: L("shuffle"), disabled: isDisabled, action: onShuffle)

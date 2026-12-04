@@ -539,7 +539,8 @@ struct AlbumDetailView: View {
                 isAddDisabled: songs.isEmpty,
                 onShuffle: shuffle,
                 onPlay: { if let first = songs.first { play(first) } },
-                onAdd: { playlistRequest = PlaylistAddRequest(songIDs: songs.map(\.id)) }
+                onAdd: { playlistRequest = PlaylistAddRequest(songIDs: songs.map(\.id)) },
+                usesAlbumLayout: true
             )
             .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
             .listRowSeparator(.hidden)

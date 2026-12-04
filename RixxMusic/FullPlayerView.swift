@@ -701,10 +701,14 @@ private struct PlaybackProgressView: View {
                     HStack(spacing: 2) {
                         Image(systemName: "dolby.logo")
                             .font(.system(size: 10, weight: .regular))
+                            .frame(width: 13, height: 11)
                         Text("Dolby Atmos")
-                            .font(.system(size: 12, weight: .regular))
+                            .font(.system(size: 11.5, weight: .regular))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.9)
                     }
                     .foregroundColor(.white.opacity(0.45))
+                    .frame(width: 88, height: 13, alignment: .center)
                     .accessibilityLabel("Dolby Atmos, etiqueta visual")
                     .allowsHitTesting(false)
                 }

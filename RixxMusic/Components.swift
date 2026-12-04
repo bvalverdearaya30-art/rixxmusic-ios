@@ -8,7 +8,7 @@ import CryptoKit
 // Reference screenshot sampled at RGB (155, 139, 140). Never rewrite MP3 tags.
 enum MusicTypography {
     // One identical typeface, point size and weight for all browsing metadata.
-    static let listPointSize: CGFloat = 14
+    static let listPointSize: CGFloat = 13
     static let listTitleFont = Font.system(size: listPointSize, weight: .regular, design: .default)
     static let listArtistFont = listTitleFont
     static let listBadgeFont = Font.system(size: 10, weight: .regular, design: .default)

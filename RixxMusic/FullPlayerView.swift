@@ -482,7 +482,7 @@ private enum FullPlayerMetadataStyle {
                 result = result + Text(Image(systemName: "e.square.fill"))
                     .font(.system(size: badgeSize, weight: .regular))
                     .foregroundColor(badgeTint)
-                    .baselineOffset(1.0)
+                    .baselineOffset(1.25)
             } else {
                 buffer.append(character)
             }

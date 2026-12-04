@@ -700,15 +700,30 @@ private struct PlaybackProgressView: View {
                 .overlay(alignment: .center) {
                     HStack(spacing: 2) {
                         Path { p in
-                            p.move(to: CGPoint(x: 0, y: 0))
-                            p.addQuadCurve(to: CGPoint(x: 0, y: 11), control: CGPoint(x: 11, y: 5.5))
-                            p.closeSubpath()
-                            p.move(to: CGPoint(x: 13, y: 0))
-                            p.addQuadCurve(to: CGPoint(x: 13, y: 11), control: CGPoint(x: 2, y: 5.5))
-                            p.closeSubpath()
+                            // Double-D silhouette, traced from the supplied reference.
+                            let w: CGFloat = 15.5
+                            let h: CGFloat = 11
+                            let shoulder: CGFloat = w * 0.101
+                            let tip: CGFloat = w * 0.455
+                            let k: CGFloat = 0.55228475
+                            for mirrored in [false, true] {
+                                func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+                                    CGPoint(x: mirrored ? w - x : x, y: y)
+                                }
+                                p.move(to: pt(0, 0))
+                                p.addLine(to: pt(shoulder, 0))
+                                p.addCurve(to: pt(tip, h / 2),
+                                    control1: pt(shoulder + (tip - shoulder) * k, 0),
+                                    control2: pt(tip, h / 2 * (1 - k)))
+                                p.addCurve(to: pt(shoulder, h),
+                                    control1: pt(tip, h / 2 * (1 + k)),
+                                    control2: pt(shoulder + (tip - shoulder) * k, h))
+                                p.addLine(to: pt(0, h))
+                                p.closeSubpath()
+                            }
                         }
                         .fill(Color.white.opacity(0.45))
-                        .frame(width: 13, height: 11)
+                        .frame(width: 15.5, height: 11)
                         .accessibilityHidden(true)
                         Text("Dolby Atmos")
                             .font(.system(size: 11.5, weight: .regular))

@@ -29,24 +29,24 @@ struct FullPlayerView: View {
                 ZStack {
                 backgroundArtwork
                 if let song {
+                    let layout = FullPlayerReferenceLayout(
+                        width: geo.size.width, availableHeight: geo.size.height,
+                        top: max(0, geo.frame(in: .global).minY), bottom: geo.safeAreaInsets.bottom)
                     ScrollView(showsIndicators: false) {
-                        VStack(spacing: 0) {
+                        ZStack(alignment: .topLeading) {
                             Button { beginDismiss() } label: {
-                                Capsule().fill(Color.white.opacity(0.50)).frame(width: 60, height: 4)
-                                    .frame(maxWidth: .infinity)
-                                    .frame(height: 35, alignment: .top)
-                                    .offset(y: 7)
+                                Capsule().fill(Color.white.opacity(0.50))
+                                    .frame(width: layout.x(103), height: 4)
+                                    .frame(width: max(100, layout.x(150)), height: 44)
                                     .contentShape(Rectangle())
                             }
                             .accessibilityLabel(Text("Cerrar reproductor"))
                             .highPriorityGesture(dismissDrag)
-                            let side = max(100, min(geo.size.width * 0.86, geo.size.height * 0.43))
-                            // Enlarge artwork visually while retaining the original layout footprint
-                            // so metadata, bars, buttons and footer do not move.
-                            let artworkSide = max(side, min(geo.size.width * (340.0 / 390.0), geo.size.height * 0.46))
-                            ArtworkView(song.artworkData, cornerRadius: 16)
-                                .frame(width: artworkSide, height: artworkSide)
-                                .shadow(color: .black.opacity(0.28), radius: 20, y: 10)
+                            .position(x: layout.x(355), y: layout.y(97))
+
+                            ArtworkView(song.artworkData, cornerRadius: 9)
+                                .frame(width: layout.artworkSide, height: layout.artworkSide)
+                                .shadow(color: .black.opacity(0.20), radius: 14, y: 7)
                                 .background {
                                     GeometryReader { artworkGeo in
                                         Color.clear.preference(key: FullPlayerArtworkBoundsKey.self,
@@ -54,30 +54,21 @@ struct FullPlayerView: View {
                                     }
                                 }
                                 .opacity(collapse == nil ? 1 : 0)
-                                .frame(width: side, height: side, alignment: .center)
-                                .padding(.top, 2)
-                                .padding(.bottom, 28)
                                 .contentShape(Rectangle())
                                 .highPriorityGesture(dismissDrag)
-                            // Center the entire metadata row between the actual artwork edge
-                            // and the idle progress track (28pt gesture area, 6pt visible track).
-                            // Offset visually so the progress/volume/footer positions stay fixed.
-                            let referenceScale = min(1, geo.size.width / 390)
-                            let progressLift: CGFloat = 4 * referenceScale
-                            let metadataOffset = (11 - progressLift + (artworkSide - side) / 2) / 2
-                            HStack(alignment: .center, spacing: 8) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    MarqueeSongTitle(text: song.displayTitle)
-                                        .id(song.id)
-                                    MarqueeArtistName(text: song.displayArtist)
-                                        .id(song.id)
+                                .position(x: layout.x(355), y: layout.y(485))
+
+                            HStack(alignment: .center, spacing: 2) {
+                                VStack(alignment: .leading, spacing: 1) {
+                                    MarqueeSongTitle(text: song.displayTitle).id(song.id)
+                                    MarqueeArtistName(text: song.displayArtist).id(song.id)
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 Button { store.toggleFavorite(song.id) } label: {
                                     Image(systemName: store.isFavorite(song.id) ? "star.fill" : "star")
-                                        .font(.system(size: 19, weight: .medium))
+                                        .font(.system(size: 18, weight: .regular))
                                         .foregroundStyle(.white)
-                                        .frame(width: 32, height: 32)
+                                        .frame(width: 30, height: 30)
                                         .background(Color.white.opacity(0.16), in: Circle())
                                         .frame(width: 44, height: 44)
                                         .contentShape(Rectangle())
@@ -93,71 +84,78 @@ struct FullPlayerView: View {
                                         }
                                     }
                                 } label: {
-                                    Image(systemName: "ellipsis.circle.fill")
-                                        .font(.system(size: 32, weight: .regular))
-                                        .symbolRenderingMode(.palette)
-                                        .foregroundStyle(.white, .white.opacity(0.16))
-                                        .frame(width: 32, height: 32)
+                                    Image(systemName: "ellipsis")
+                                        .font(.system(size: 16, weight: .semibold))
+                                        .foregroundColor(.white)
+                                        .frame(width: 30, height: 30)
+                                        .background(Color.white.opacity(0.16), in: Circle())
                                         .frame(width: 44, height: 44)
                                         .contentShape(Rectangle())
                                 }.accessibilityLabel(Text("Más opciones"))
                             }
-                            .offset(y: metadataOffset)
+                            .frame(width: layout.x(613))
+                            .position(x: layout.x(361.5), y: layout.y(918))
+
                             PlaybackProgressView(clock: player.clock, player: player)
                                 .id(song.id)
-                                .offset(y: -progressLift)
-                                .padding(.top, 28)
-                            HStack(spacing: max(12, min(64, geo.size.width * 0.26 - 48))) {
-                                Button { player.previous() } label: {
-                                    Image(systemName: "backward.fill").font(.system(size: 27))
-                                        .frame(width: 48, height: 48).contentShape(Rectangle())
-                                }
-                                .accessibilityLabel(Text("Anterior"))
-                                Button { player.toggle() } label: {
-                                    Image(systemName: player.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 44))
-                                        .frame(width: 48, height: 48).contentShape(Rectangle())
-                                }
-                                .accessibilityLabel(Text(player.isPlaying ? "Pausar" : "Reproducir"))
-                                Button { player.next() } label: {
-                                    Image(systemName: "forward.fill").font(.system(size: 27))
-                                        .frame(width: 48, height: 48).contentShape(Rectangle())
-                                }
-                                .accessibilityLabel(Text("Siguiente"))
+                                .frame(width: layout.x(600), height: 48, alignment: .top)
+                                .position(x: layout.x(355), y: layout.y(1024) + 10)
+
+                            Button { player.previous() } label: {
+                                Image(systemName: "backward.fill").font(.system(size: 26))
+                                    .frame(width: 60, height: 60).contentShape(Rectangle())
                             }
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 88)
-                            // Center the transport icons between the two track centerlines.
-                            // Offset only the transport row; preserve both bars' layout positions.
-                            .offset(y: (12 + 46 * min(1, geo.size.width / 390) - 6 - 2
-                                - UIFont.preferredFont(forTextStyle: .caption2).lineHeight
-                                - progressLift) / 2)
-                            .padding(.top, 6)
-                            // The reference screenshots show the system volume row 46pt lower
-                            // on a 390pt-wide iPhone. Keep the entire row aligned.
+                            .accessibilityLabel(Text("Anterior"))
+                            .position(x: layout.x(172), y: layout.y(1189))
+                            Button { player.toggle() } label: {
+                                Image(systemName: player.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 40))
+                                    .frame(width: 60, height: 60).contentShape(Rectangle())
+                            }
+                            .accessibilityLabel(Text(player.isPlaying ? "Pausar" : "Reproducir"))
+                            .position(x: layout.x(355), y: layout.y(1189))
+                            Button { player.next() } label: {
+                                Image(systemName: "forward.fill").font(.system(size: 26))
+                                    .frame(width: 60, height: 60).contentShape(Rectangle())
+                            }
+                            .accessibilityLabel(Text("Siguiente"))
+                            .position(x: layout.x(538), y: layout.y(1189))
+
                             PlaybackVolumeView()
-                                .padding(.top, 12 + 46 * min(1, geo.size.width / 390))
-                            HStack {
-                                Button { cycleRepeat() } label: {
-                                    Image(systemName: player.repeatMode == .one ? "repeat.1" : "repeat")
-                                        .foregroundColor(.white.opacity(player.repeatMode == .off ? 0.55 : 1))
-                                        .frame(width: 44, height: 44)
-                                }.frame(maxWidth: .infinity).accessibilityLabel(Text("Repetir"))
-                                Button { toggleShuffle() } label: {
-                                    Image(systemName: "shuffle").foregroundColor(.white.opacity(player.shuffle ? 1 : 0.55))
-                                        .frame(width: 44, height: 44)
-                                }.frame(maxWidth: .infinity).accessibilityLabel(Text("Aleatorio"))
-                                AirPlayRoutePickerView()
+                                .frame(width: layout.x(600), height: 28)
+                                .position(x: layout.x(355), y: layout.y(1345))
+
+                            // Preserve RixxMusic's repeat/shuffle features in the
+                            // left cluster; AirPlay and queue match the reference.
+                            Button { cycleRepeat() } label: {
+                                Image(systemName: player.repeatMode == .one ? "repeat.1" : "repeat")
+                                    .font(.system(size: 20, weight: .regular))
+                                    .foregroundColor(.white.opacity(player.repeatMode == .off ? 0.55 : 1))
                                     .frame(width: 44, height: 44)
-                                    .frame(maxWidth: .infinity)
-                                    .accessibilityLabel(Text("AirPlay"))
-                                Button { showQueue = true } label: {
-                                    Image(systemName: "list.bullet").frame(width: 44, height: 44)
-                                }.frame(maxWidth: .infinity).accessibilityLabel(Text(L("queue")))
-                            }.font(.system(size: 23, weight: .medium))
-                                .padding(.top, 32 - 16 * min(1, geo.size.width / 390))
+                            }
+                            .accessibilityLabel(Text("Repetir"))
+                            .position(x: layout.x(115), y: layout.y(1420))
+                            Button { toggleShuffle() } label: {
+                                Image(systemName: "shuffle")
+                                    .font(.system(size: 20, weight: .regular))
+                                    .foregroundColor(.white.opacity(player.shuffle ? 1 : 0.55))
+                                    .frame(width: 44, height: 44)
+                            }
+                            .accessibilityLabel(Text("Aleatorio"))
+                            .position(x: layout.x(202), y: layout.y(1420))
+                            AirPlayRoutePickerView()
+                                .frame(width: 44, height: 44)
+                                .accessibilityLabel(Text("AirPlay"))
+                                .position(x: layout.x(355), y: layout.y(1420))
+                            Button { showQueue = true } label: {
+                                Image(systemName: "list.bullet")
+                                    .font(.system(size: 21, weight: .regular))
+                                    .foregroundColor(.white.opacity(0.55))
+                                    .frame(width: 44, height: 44)
+                            }
+                            .accessibilityLabel(Text(L("queue")))
+                            .position(x: layout.x(550), y: layout.y(1420))
                         }
-                        .padding(.horizontal, max(24, geo.size.width * 0.08)).padding(.bottom, 8)
-                        .frame(minHeight: geo.size.height, alignment: .top)
+                        .frame(width: layout.width, height: layout.canvasHeight)
                     }
                 } else {
                     VStack(spacing: 16) {
@@ -261,10 +259,12 @@ struct FullPlayerView: View {
 
         let destination = miniPlayerBounds.offsetBy(dx: -panelBounds.minX, dy: -panelBounds.minY)
         let startY = min(dismissOffset, destination.minY)
-        let side = max(100, min(panelBounds.width * 0.86, panelBounds.height * 0.43))
-        let artSide = max(side, min(panelBounds.width * (340.0 / 390.0), panelBounds.height * 0.46))
+        let fallbackLayout = FullPlayerReferenceLayout(
+            width: panelBounds.width, availableHeight: panelBounds.height,
+            top: max(0, panelBounds.minY), bottom: 0)
+        let artSide = fallbackLayout.artworkSide
         let fallbackArtwork = CGRect(x: (panelBounds.width - artSide) / 2,
-            y: 37 + (side - artSide) / 2, width: artSide, height: artSide)
+            y: fallbackLayout.y(485) - artSide / 2, width: artSide, height: artSide)
         let geometry = PlayerCollapseGeometry(
             startCard: CGRect(x: 0, y: startY, width: panelBounds.width, height: panelBounds.height),
             endCard: destination,
@@ -336,6 +336,23 @@ struct FullPlayerView: View {
         player.repeatMode = next
         store.updateSettings { $0.repeatMode = next }
     }
+}
+
+// The two user-supplied screenshots are 710 x 1536. Normalize the reference
+// coordinates to the actual player area, including its safe-area origin.
+private struct FullPlayerReferenceLayout {
+    let width: CGFloat
+    let availableHeight: CGFloat
+    let top: CGFloat
+    let bottom: CGFloat
+
+    private var fullHeight: CGFloat {
+        max(availableHeight + top + bottom, width * 1536 / 710)
+    }
+    var canvasHeight: CGFloat { max(availableHeight, fullHeight - top - bottom) }
+    var artworkSide: CGFloat { min(x(626), fullHeight * 626 / 1536) }
+    func x(_ coordinate: CGFloat) -> CGFloat { coordinate * width / 710 }
+    func y(_ coordinate: CGFloat) -> CGFloat { coordinate * fullHeight / 1536 - top }
 }
 
 private struct FullPlayerArtworkBoundsKey: PreferenceKey {
@@ -437,6 +454,51 @@ private struct PlayerCollapseOverlay: View, Animatable {
     }
 }
 
+private enum FullPlayerMetadataStyle {
+    static let badgeSize: CGFloat = 13
+    static func text(_ value: String, font: Font, color: Color) -> Text {
+        guard value.unicodeScalars.contains(where: { $0.value == 0x1F174 }) else {
+            return Text(value).font(font).foregroundColor(color)
+        }
+        var result = Text("")
+        var buffer = ""
+        for character in value {
+            if character.unicodeScalars.first?.value == 0x1F174 {
+                if !buffer.isEmpty {
+                    result = result + Text(buffer).font(font).foregroundColor(color)
+                    buffer.removeAll(keepingCapacity: true)
+                }
+                result = result + Text(Image(systemName: "e.square.fill"))
+                    .font(.system(size: badgeSize, weight: .regular))
+                    .foregroundColor(MusicTypography.secondaryGray)
+            } else {
+                buffer.append(character)
+            }
+        }
+        if !buffer.isEmpty { result = result + Text(buffer).font(font).foregroundColor(color) }
+        return result
+    }
+
+    static func measuredWidth(_ value: String, font: UIFont) -> CGFloat {
+        guard value.unicodeScalars.contains(where: { $0.value == 0x1F174 }) else {
+            return (value as NSString).size(withAttributes: [.font: font]).width
+        }
+        let badgeWidth = UIImage(systemName: "e.square.fill",
+            withConfiguration: UIImage.SymbolConfiguration(pointSize: badgeSize, weight: .regular))?.size.width ?? badgeSize
+        var width: CGFloat = 0
+        var buffer = ""
+        for character in value {
+            if character.unicodeScalars.first?.value == 0x1F174 {
+                width += (buffer as NSString).size(withAttributes: [.font: font]).width + badgeWidth
+                buffer.removeAll(keepingCapacity: true)
+            } else {
+                buffer.append(character)
+            }
+        }
+        return width + (buffer as NSString).size(withAttributes: [.font: font]).width
+    }
+}
+
 private struct MarqueeSongTitle: View {
     let text: String
 
@@ -459,12 +521,12 @@ private struct MarqueeSongTitle: View {
 private struct MarqueeArtistName: View {
     let text: String
 
-    private let font = UIFont.systemFont(ofSize: 19, weight: .regular)
+    private let font = UIFont.systemFont(ofSize: 19, weight: .light)
 
     var body: some View {
         MarqueeText(
             text: text,
-            font: .system(size: 19, weight: .regular, design: .default),
+            font: .system(size: 19, weight: .light, design: .default),
             measurementFont: font,
             color: MusicTypography.secondaryGray,
             lineLimit: 1,
@@ -491,7 +553,7 @@ private struct MarqueeText: View {
     private let gap: CGFloat = 36
     private let speed: CGFloat = 22
     private var textWidth: CGFloat {
-        MusicTypography.measuredWidth(text, font: measurementFont)
+        FullPlayerMetadataStyle.measuredWidth(text, font: measurementFont)
     }
     private var shouldScroll: Bool { !reduceMotion && availableWidth > 0 && textWidth > availableWidth }
 
@@ -511,9 +573,7 @@ private struct MarqueeText: View {
                 )
                 .frame(height: scrollingHeight, alignment: .top)
             } else {
-                MusicTypography.title(text)
-                    .font(font)
-                    .foregroundColor(color)
+                FullPlayerMetadataStyle.text(text, font: font, color: color)
                     .lineLimit(lineLimit)
             }
         }
@@ -581,9 +641,7 @@ private struct MarqueeScrollingLabel: View {
     }
 
     private var label: some View {
-        MusicTypography.title(text)
-            .font(font)
-            .foregroundColor(color)
+        FullPlayerMetadataStyle.text(text, font: font, color: color)
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
             .accessibilityHidden(true)
@@ -626,7 +684,7 @@ private struct PlaybackProgressView: View {
                 if !editing, let value = dragging { player.seek(to: value); dragging = nil }
             })
             HStack { Text(formattedTime(elapsed)); Spacer(); Text("-" + formattedTime(maximum - elapsed)) }
-                .font(.caption2.monospacedDigit()).foregroundColor(.white.opacity(0.65))
+                .font(.system(size: 10, weight: .regular).monospacedDigit()).foregroundColor(.white.opacity(0.45))
         }
     }
 }
@@ -637,9 +695,11 @@ private struct PlaybackVolumeView: View {
     @State private var volumeController = SystemVolumeController()
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 0) {
             Image(systemName: "speaker.fill")
+                .font(.system(size: 13, weight: .regular))
                 .frame(width: 18, height: 28, alignment: .center)
+                .padding(.trailing, 6)
             GeometryReader { geo in
                 let width = max(1, geo.size.width)
                 ZStack {
@@ -664,9 +724,11 @@ private struct PlaybackVolumeView: View {
             }
             .accessibilityLabel(Text(L("device_volume")))
             Image(systemName: "speaker.wave.3.fill")
+                .font(.system(size: 15, weight: .regular))
                 .frame(width: 22, height: 28, alignment: .center)
+                .padding(.leading, 10)
         }
-        .foregroundColor(.white.opacity(0.75))
+        .foregroundColor(.white.opacity(0.55))
     }
 }
 

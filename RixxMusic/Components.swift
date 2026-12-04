@@ -34,7 +34,7 @@ enum MusicTypography {
                     buffer.removeAll(keepingCapacity: true)
                 }
                 result = result + Text(Image(systemName: "e.square.fill"))
-                    .font(listBadgeFont).foregroundColor(secondaryGray)
+                    .font(listBadgeFont).foregroundColor(secondaryGray).baselineOffset(1.5)
             } else {
                 buffer.append(character)
             }

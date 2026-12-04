@@ -862,8 +862,8 @@ struct QueueView: View {
         HStack(spacing: 10) {
             ArtworkView(song.artworkData).frame(width: 40, height: 40)
             VStack(alignment: .leading) {
-                MusicTypography.title(song.displayTitle).font(MusicTypography.listTitleFont)
-                MusicTypography.secondary(song.displayArtist).font(MusicTypography.listArtistFont)
+                MusicTypography.listTitle(song.displayTitle)
+                MusicTypography.listArtist(song.displayArtist)
             }
             Spacer()
             if current { Image(systemName: "waveform").foregroundColor(.white) }
@@ -920,8 +920,8 @@ private struct QueueSongSearchView: View {
                             HStack(spacing: 10) {
                                 ArtworkView(song.artworkData).frame(width: 40, height: 40)
                                 VStack(alignment: .leading) {
-                                    MusicTypography.title(song.displayTitle).font(MusicTypography.listTitleFont).foregroundColor(.primary)
-                                    MusicTypography.secondary(song.displayArtist).font(MusicTypography.listArtistFont)
+                                    MusicTypography.listTitle(song.displayTitle).foregroundColor(.primary)
+                                    MusicTypography.listArtist(song.displayArtist)
                                 }
                                 Spacer()
                                 Image(systemName: "text.insert").foregroundColor(.white)

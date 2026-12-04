@@ -421,8 +421,8 @@ struct AlbumLibraryView: View {
                     HStack(spacing: 12) {
                         ArtworkView(store.albumArtwork(for: album)).frame(width: 56, height: 56)
                         VStack(alignment: .leading, spacing: 4) {
-                            MusicTypography.title(album.title).font(MusicTypography.listTitleFont).lineLimit(1)
-                            MusicTypography.secondary(album.artist).font(MusicTypography.listArtistFont).lineLimit(1)
+                            MusicTypography.listTitle(album.title).lineLimit(1)
+                            MusicTypography.listArtist(album.artist).lineLimit(1)
                             MusicTypography.secondary("\(album.songs.count) \(L("songs"))").font(.caption2)
                         }
                     }
@@ -711,8 +711,8 @@ struct SongListView: View {
                                     .foregroundColor(.accentColor).font(.title2)
                                 ArtworkView(song.artworkData).frame(width: 48, height: 48)
                                 VStack(alignment: .leading, spacing: 3) {
-                                    MusicTypography.title(song.displayTitle).font(MusicTypography.listTitleFont).lineLimit(1)
-                                    MusicTypography.secondary("\(song.displayArtist) · \(song.displayAlbum)").font(MusicTypography.listArtistFont).lineLimit(1)
+                                    MusicTypography.listTitle(song.displayTitle).lineLimit(1)
+                                    MusicTypography.listArtist("\(song.displayArtist) · \(song.displayAlbum)").lineLimit(1)
                                 }
                                 Spacer(minLength: 0)
                             }.foregroundColor(.primary).contentShape(Rectangle())
@@ -1000,8 +1000,7 @@ struct GlobalSearchView: View {
                                             ArtworkView(artist.artworkData, cornerRadius: 28)
                                                 .frame(width: 48, height: 48)
                                                 .clipShape(Circle())
-                                            MusicTypography.secondary(artist.name)
-                                                .font(MusicTypography.listArtistFont)
+                                            MusicTypography.listArtist(artist.name)
                                                 .lineLimit(1)
                                             Spacer(minLength: 0)
                                             Image(systemName: "chevron.right")
@@ -1181,13 +1180,11 @@ private struct RelatedAlbumCard: View {
             VStack(alignment: .leading, spacing: 6) {
                 ArtworkView(store.albumArtwork(for: album), cornerRadius: 9)
                     .frame(width: artworkSize, height: artworkSize)
-                MusicTypography.title(album.title)
-                    .font(MusicTypography.listTitleFont)
+                MusicTypography.listTitle(album.title)
                     .foregroundStyle(.primary)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
-                MusicTypography.secondary(album.artist)
-                    .font(MusicTypography.listArtistFont)
+                MusicTypography.listArtist(album.artist)
                     .lineLimit(1)
             }
             .frame(width: artworkSize, alignment: .leading)
@@ -1210,13 +1207,11 @@ private struct RelatedSongCard: View {
             VStack(alignment: .leading, spacing: 6) {
                 ArtworkView(song.artworkData, cornerRadius: 9)
                     .frame(width: artworkSize, height: artworkSize)
-                MusicTypography.title(song.displayTitle)
-                    .font(MusicTypography.listTitleFont)
+                MusicTypography.listTitle(song.displayTitle)
                     .foregroundStyle(.primary)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
-                MusicTypography.secondary("\(song.displayArtist) · \(song.displayAlbum)")
-                    .font(MusicTypography.listArtistFont)
+                MusicTypography.listArtist("\(song.displayArtist) · \(song.displayAlbum)")
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
             }
@@ -1279,8 +1274,8 @@ private struct ArtistDetailView: View {
                 ArtworkView(album.songs.first(where: { $0.artworkData != nil })?.artworkData)
                     .frame(width: 52, height: 52)
                 VStack(alignment: .leading, spacing: 3) {
-                    MusicTypography.title(album.title).font(MusicTypography.listTitleFont).lineLimit(1)
-                    MusicTypography.secondary(album.artist).font(MusicTypography.listArtistFont).lineLimit(1)
+                    MusicTypography.listTitle(album.title).lineLimit(1)
+                    MusicTypography.listArtist(album.artist).lineLimit(1)
                 }
             }
         }

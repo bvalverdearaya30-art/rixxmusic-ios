@@ -7,9 +7,43 @@ import CryptoKit
 // Display-only typography shared by song lists, search, album cards and players.
 // Reference screenshot sampled at RGB (155, 139, 140). Never rewrite MP3 tags.
 enum MusicTypography {
-    // Standard song/album browsing rows, matching the reference's larger labels.
-    static let listTitleFont = Font.system(size: 17, weight: .medium, design: .default)
-    static let listArtistFont = Font.system(size: 15, weight: .regular, design: .default)
+    // One identical typeface, point size and weight for all browsing metadata.
+    static let listPointSize: CGFloat = 14
+    static let listTitleFont = Font.system(size: listPointSize, weight: .regular, design: .default)
+    static let listArtistFont = listTitleFont
+    static let listBadgeFont = Font.system(size: 10, weight: .regular, design: .default)
+
+    static func listTitle(_ value: String) -> Text {
+        styledListText(value, color: .primary)
+    }
+
+    static func listArtist(_ value: String) -> Text {
+        styledListText(value, color: secondaryGray)
+    }
+
+    private static func styledListText(_ value: String, color: Color) -> Text {
+        guard value.unicodeScalars.contains(where: { $0.value == explicitScalar }) else {
+            return Text(value).font(listTitleFont).foregroundColor(color)
+        }
+        var result = Text("")
+        var buffer = ""
+        for character in value {
+            if isExplicit(character) {
+                if !buffer.isEmpty {
+                    result = result + Text(buffer).font(listTitleFont).foregroundColor(color)
+                    buffer.removeAll(keepingCapacity: true)
+                }
+                result = result + Text(Image(systemName: "e.square.fill"))
+                    .font(listBadgeFont).foregroundColor(secondaryGray)
+            } else {
+                buffer.append(character)
+            }
+        }
+        if !buffer.isEmpty {
+            result = result + Text(buffer).font(listTitleFont).foregroundColor(color)
+        }
+        return result
+    }
 
     static let secondaryGray = Color(red: 155.0 / 255, green: 139.0 / 255, blue: 140.0 / 255)
     private static let explicitScalar: UInt32 = 0x1F174
@@ -382,7 +416,7 @@ struct SongRow: View {
 
     private var currentSong: Song { store.song(withID: song.id) ?? song }
     private var titleLineHeight: CGFloat {
-        ceil(UIFont.systemFont(ofSize: 17, weight: .medium).lineHeight)
+        ceil(UIFont.systemFont(ofSize: MusicTypography.listPointSize, weight: .regular).lineHeight)
     }
     // As in an album track list, omit only a redundant sole album artist.
     // Guest credits and a different artist must still appear underneath.
@@ -428,13 +462,11 @@ struct SongRow: View {
                         ArtworkView(currentSong.artworkData).frame(width: 48, height: 48)
                     }
                     VStack(alignment: .leading, spacing: 3) {
-                        MusicTypography.title(currentSong.displayTitle)
-                            .font(MusicTypography.listTitleFont)
+                        MusicTypography.listTitle(currentSong.displayTitle)
                             .lineLimit(1)
                             .frame(height: albumTrackNumber == nil ? nil : titleLineHeight, alignment: .center)
                         if showsArtistLine {
-                            MusicTypography.secondary(albumTrackNumber != nil ? currentSong.displayArtist : "\(currentSong.displayArtist) · \(currentSong.displayAlbum)")
-                                .font(MusicTypography.listArtistFont)
+                            MusicTypography.listArtist(albumTrackNumber != nil ? currentSong.displayArtist : "\(currentSong.displayArtist) · \(currentSong.displayAlbum)")
                                 .lineLimit(1)
                         }
                     }

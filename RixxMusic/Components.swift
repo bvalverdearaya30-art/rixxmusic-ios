@@ -54,7 +54,7 @@ enum MusicTypography {
 
     // Render the existing enclosed E as a monochrome SF Symbol, rather than
     // letting the emoji font force its original colors. Leave normal E intact.
-    static func title(_ value: String) -> Text {
+    static func title(_ value: String, badgeFont: Font? = nil) -> Text {
         guard value.unicodeScalars.contains(where: { $0.value == explicitScalar }) else {
             return Text(value)
         }
@@ -66,7 +66,8 @@ enum MusicTypography {
                     result = result + Text(buffer)
                     buffer.removeAll(keepingCapacity: true)
                 }
-                result = result + Text(Image(systemName: "e.square.fill")).foregroundColor(secondaryGray)
+                let badge = Text(Image(systemName: "e.square.fill")).foregroundColor(secondaryGray)
+                result = result + (badgeFont.map { badge.font($0) } ?? badge)
             } else {
                 buffer.append(character)
             }
@@ -240,7 +241,7 @@ struct MiniPlayer: View {
                                 .opacity(transitionArtworkHidden ? 0 : 1)
 
                             VStack(alignment: .leading, spacing: 2) {
-                                MusicTypography.title(song.displayTitle)
+                                MusicTypography.title(song.displayTitle, badgeFont: .system(size: 11, weight: .regular))
                                     .font(.subheadline.weight(.semibold))
                                     .lineLimit(1)
                                     .foregroundStyle(.primary)

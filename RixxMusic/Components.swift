@@ -356,6 +356,17 @@ struct CollectionDetailHeader: View {
     }
 }
 
+private extension View {
+    @ViewBuilder
+    func musicRowSeparatorLeading() -> some View {
+        if #available(iOS 16.0, *) {
+            self.alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+        } else {
+            self
+        }
+    }
+}
+
 struct SongRow: View {
     @EnvironmentObject var store: LibraryStore
     @EnvironmentObject var player: AudioEngine
@@ -411,7 +422,7 @@ struct SongRow: View {
                             .font(MusicTypography.listArtistFont)
                             .lineLimit(1)
                     }
-                    .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+                    .musicRowSeparatorLeading()
                     Spacer(minLength: 0)
                 }
             }

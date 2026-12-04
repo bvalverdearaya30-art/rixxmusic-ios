@@ -486,6 +486,8 @@ struct SongRow: View {
                     .musicRowSeparatorLeading()
                     Spacer(minLength: 0)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             Menu {

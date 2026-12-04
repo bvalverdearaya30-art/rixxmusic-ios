@@ -400,12 +400,55 @@ struct AlbumLibraryView: View {
     @State private var showingSearch = false
     @FocusState private var searchFocused: Bool
 
+    private enum AlbumOrder: String, CaseIterable {
+        case title, artist, modified, added, year
+        var label: String {
+            switch self {
+            case .title: return L("sort_album")
+            case .artist: return L("sort_artist")
+            case .modified: return L("sort_last_modified")
+            case .added: return L("sort_recently_added")
+            case .year: return L("year")
+            }
+        }
+    }
+    @AppStorage("albumLibraryOrder") private var order: AlbumOrder = .title
+    @AppStorage("albumLibraryAscending") private var ascending = true
+
+    private func releaseYear(_ album: AlbumGroup) -> Int? {
+        album.songs.compactMap { song -> Int? in
+            let prefix = song.year.trimmingCharacters(in: .whitespacesAndNewlines).prefix(4)
+            guard prefix.count == 4, let year = Int(prefix), year > 0 else { return nil }
+            return year
+        }.min()
+    }
+
     private var albums: [AlbumGroup] {
-        let allAlbums = store.albumGroups()
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !term.isEmpty else { return allAlbums }
-        return allAlbums.filter {
-            $0.title.localizedStandardContains(term) || $0.artist.localizedStandardContains(term)
+        let filtered = store.albumGroups().filter {
+            term.isEmpty || $0.title.localizedStandardContains(term) || $0.artist.localizedStandardContains(term)
+        }
+        return filtered.sorted { lhs, rhs in
+            let comparison: ComparisonResult
+            switch order {
+            case .title: comparison = lhs.title.localizedStandardCompare(rhs.title)
+            case .artist: comparison = lhs.artist.localizedStandardCompare(rhs.artist)
+            case .modified, .added:
+                let a = lhs.songs.map { order == .modified ? $0.dateModified : $0.dateAdded }.max() ?? 0
+                let b = rhs.songs.map { order == .modified ? $0.dateModified : $0.dateAdded }.max() ?? 0
+                comparison = a == b ? .orderedSame : (a < b ? .orderedAscending : .orderedDescending)
+            case .year:
+                let a = releaseYear(lhs), b = releaseYear(rhs)
+                if a == nil && b != nil { return false }
+                if a != nil && b == nil { return true }
+                let x = a ?? 0, y = b ?? 0
+                comparison = x == y ? .orderedSame : (x < y ? .orderedAscending : .orderedDescending)
+            }
+            if comparison == .orderedSame {
+                let title = lhs.title.localizedStandardCompare(rhs.title)
+                return title == .orderedSame ? lhs.id < rhs.id : title == .orderedAscending
+            }
+            return ascending ? comparison == .orderedAscending : comparison == .orderedDescending
         }
     }
 
@@ -459,7 +502,35 @@ struct AlbumLibraryView: View {
         .navigationTitle(L("albums"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .navigationBarTrailing) {
+            ToolbarItemGroup(placement: .navigationBarTrailing) {
+                Menu {
+                    Section {
+                        ForEach(AlbumOrder.allCases, id: \.self) { option in
+                            Button {
+                                if order != option {
+                                    order = option
+                                    ascending = option == .title || option == .artist
+                                }
+                            } label: {
+                                if order == option { Label(option.label, systemImage: "checkmark") }
+                                else { Text(option.label) }
+                            }
+                        }
+                    }
+                    Section {
+                        Button { ascending = true } label: {
+                            if ascending { Label(L("ascending"), systemImage: "checkmark") }
+                            else { Text(L("ascending")) }
+                        }
+                        Button { ascending = false } label: {
+                            if !ascending { Label(L("descending"), systemImage: "checkmark") }
+                            else { Text(L("descending")) }
+                        }
+                    }
+                } label: {
+                    Image(systemName: "arrow.up.arrow.down").foregroundColor(.accentColor)
+                }
+                .accessibilityLabel(Text(L("sort_by")))
                 Button {
                     showingSearch.toggle()
                 } label: {

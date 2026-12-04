@@ -701,8 +701,8 @@ private struct PlaybackProgressView: View {
                     HStack(spacing: 2) {
                         Path { p in
                             // Double-D silhouette, traced from the supplied reference.
-                            let w: CGFloat = 15.5
-                            let h: CGFloat = 11
+                            let w: CGFloat = 12.5
+                            let h: CGFloat = 8.9
                             let shoulder: CGFloat = w * 0.101
                             let tip: CGFloat = w * 0.455
                             let k: CGFloat = 0.55228475
@@ -723,7 +723,7 @@ private struct PlaybackProgressView: View {
                             }
                         }
                         .fill(Color.white.opacity(0.45))
-                        .frame(width: 15.5, height: 11)
+                        .frame(width: 12.5, height: 8.9)
                         .accessibilityHidden(true)
                         Text("Dolby Atmos")
                             .font(.system(size: 11.5, weight: .regular))

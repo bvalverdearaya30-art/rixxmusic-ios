@@ -105,18 +105,21 @@ struct FullPlayerView: View {
                                 Image(systemName: "backward.fill").font(.system(size: 26))
                                     .frame(width: 60, height: 60).contentShape(Rectangle())
                             }
+                            .buttonStyle(FullPlayerIconButtonStyle(restingColor: .white.opacity(0.92)))
                             .accessibilityLabel(Text("Anterior"))
                             .position(x: layout.x(172), y: layout.y(1189))
                             Button { player.toggle() } label: {
                                 Image(systemName: player.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 40))
                                     .frame(width: 60, height: 60).contentShape(Rectangle())
                             }
+                            .buttonStyle(FullPlayerIconButtonStyle(restingColor: .white.opacity(0.92)))
                             .accessibilityLabel(Text(player.isPlaying ? "Pausar" : "Reproducir"))
                             .position(x: layout.x(355), y: layout.y(1189))
                             Button { player.next() } label: {
                                 Image(systemName: "forward.fill").font(.system(size: 26))
                                     .frame(width: 60, height: 60).contentShape(Rectangle())
                             }
+                            .buttonStyle(FullPlayerIconButtonStyle(restingColor: .white.opacity(0.92)))
                             .accessibilityLabel(Text("Siguiente"))
                             .position(x: layout.x(538), y: layout.y(1189))
 
@@ -124,38 +127,41 @@ struct FullPlayerView: View {
                                 .frame(width: layout.x(600), height: 28)
                                 .position(x: layout.x(355), y: layout.y(1345))
 
-                            // Preserve RixxMusic's repeat/shuffle features in the
-                            // left cluster; AirPlay and queue match the reference.
+                            // Four equally spaced centers, symmetric about the screen center.
                             Button { cycleRepeat() } label: {
                                 Image(systemName: player.repeatMode == .one ? "repeat.1" : "repeat")
                                     .font(.system(size: 20, weight: .regular))
-                                    .foregroundColor(FullPlayerFooterStyle.iconTint)
-                                    .background { if player.repeatMode != .off { Circle().fill(Color.white.opacity(0.12)).frame(width: 29, height: 29) } }
                                     .frame(width: 44, height: 44)
+                                    .contentShape(Rectangle())
                             }
+                            .buttonStyle(FullPlayerIconButtonStyle(restingColor: FullPlayerFooterStyle.iconTint,
+                                selected: player.repeatMode != .off))
                             .accessibilityLabel(Text("Repetir"))
                             .position(x: layout.x(115), y: layout.y(1420))
                             Button { toggleShuffle() } label: {
                                 Image(systemName: "shuffle")
                                     .font(.system(size: 20, weight: .regular))
-                                    .foregroundColor(FullPlayerFooterStyle.iconTint)
-                                    .background { if player.shuffle { Circle().fill(Color.white.opacity(0.12)).frame(width: 29, height: 29) } }
                                     .frame(width: 44, height: 44)
+                                    .contentShape(Rectangle())
                             }
+                            .buttonStyle(FullPlayerIconButtonStyle(restingColor: FullPlayerFooterStyle.iconTint,
+                                selected: player.shuffle))
                             .accessibilityLabel(Text("Aleatorio"))
-                            .position(x: layout.x(202), y: layout.y(1420))
+                            .position(x: layout.x(275), y: layout.y(1420))
                             AirPlayRoutePickerView()
                                 .frame(width: 44, height: 44)
                                 .accessibilityLabel(Text("AirPlay"))
-                                .position(x: layout.x(355), y: layout.y(1420))
+                                .position(x: layout.x(435), y: layout.y(1420))
                             Button { showQueue = true } label: {
                                 Image(systemName: "list.bullet")
                                     .font(.system(size: 21, weight: .regular))
-                                    .foregroundColor(FullPlayerFooterStyle.iconTint)
                                     .frame(width: 44, height: 44)
+                                    .contentShape(Rectangle())
                             }
+                            .buttonStyle(FullPlayerIconButtonStyle(restingColor: FullPlayerFooterStyle.iconTint,
+                                selected: showQueue))
                             .accessibilityLabel(Text(L("queue")))
-                            .position(x: layout.x(550), y: layout.y(1420))
+                            .position(x: layout.x(595), y: layout.y(1420))
                         }
                         .frame(width: layout.width, height: layout.canvasHeight)
                     }
@@ -457,7 +463,10 @@ private struct PlayerCollapseOverlay: View, Animatable {
 }
 
 private enum FullPlayerMetadataStyle {
-    static let badgeSize: CGFloat = 13
+    // Sampled from the supplied Apple Music screenshot, full player only.
+    static let artistTint = Color(red: 150.0 / 255, green: 151.0 / 255, blue: 137.0 / 255)
+    static let badgeTint = Color(red: 175.0 / 255, green: 175.0 / 255, blue: 165.0 / 255)
+    static let badgeSize: CGFloat = 14
     static func text(_ value: String, font: Font, color: Color) -> Text {
         guard value.unicodeScalars.contains(where: { $0.value == 0x1F174 }) else {
             return Text(value).font(font).foregroundColor(color)
@@ -472,7 +481,8 @@ private enum FullPlayerMetadataStyle {
                 }
                 result = result + Text(Image(systemName: "e.square.fill"))
                     .font(.system(size: badgeSize, weight: .regular))
-                    .foregroundColor(MusicTypography.secondaryGray)
+                    .foregroundColor(badgeTint)
+                    .baselineOffset(2.5)
             } else {
                 buffer.append(character)
             }
@@ -530,7 +540,7 @@ private struct MarqueeArtistName: View {
             text: text,
             font: .system(size: 19, weight: .light, design: .default),
             measurementFont: font,
-            color: MusicTypography.secondaryGray,
+            color: FullPlayerMetadataStyle.artistTint,
             lineLimit: 1,
             lineHeight: 22,
             scrollingHeight: 22
@@ -735,23 +745,83 @@ private struct PlaybackVolumeView: View {
 }
 
 // Colors sampled from the Apple Music reference's lower controls.
+// Explicit style prevents the system's pressed gray overlay or circle.
+private struct FullPlayerIconButtonStyle: ButtonStyle {
+    let restingColor: Color
+    var selected: Bool = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundColor(configuration.isPressed || selected ? .white : restingColor)
+    }
+}
+
 private enum FullPlayerFooterStyle {
     static let iconTint = Color(red: 143.0 / 255, green: 143.0 / 255, blue: 131.0 / 255)
     static let airPlayTint = UIColor(red: 165.0 / 255, green: 167.0 / 255, blue: 162.0 / 255, alpha: 1)
 }
 
 private struct AirPlayRoutePickerView: UIViewRepresentable {
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
     func makeUIView(context: Context) -> AVRoutePickerView {
         let view = AVRoutePickerView(frame: .zero)
         view.backgroundColor = .clear
         view.tintColor = FullPlayerFooterStyle.airPlayTint
-        view.activeTintColor = FullPlayerFooterStyle.airPlayTint
+        view.activeTintColor = .white
         view.prioritizesVideoDevices = false
+        view.delegate = context.coordinator
+        DispatchQueue.main.async { [weak view, weak coordinator = context.coordinator] in
+            if let view { coordinator?.attach(to: view) }
+        }
         return view
     }
+
     func updateUIView(_ uiView: AVRoutePickerView, context: Context) {
-        uiView.tintColor = FullPlayerFooterStyle.airPlayTint
-        uiView.activeTintColor = FullPlayerFooterStyle.airPlayTint
+        uiView.activeTintColor = .white
+        context.coordinator.attach(to: uiView)
+    }
+
+    final class Coordinator: NSObject, AVRoutePickerViewDelegate {
+        private weak var picker: AVRoutePickerView?
+        private weak var button: UIButton?
+        private var presenting = false
+
+        private func findButton(in view: UIView) -> UIButton? {
+            if let button = view as? UIButton { return button }
+            for child in view.subviews {
+                if let found = findButton(in: child) { return found }
+            }
+            return nil
+        }
+
+        func attach(to view: AVRoutePickerView) {
+            picker = view
+            guard let candidate = findButton(in: view), button !== candidate else { return }
+            button = candidate
+            candidate.adjustsImageWhenHighlighted = false
+            candidate.showsTouchWhenHighlighted = false
+            candidate.addTarget(self, action: #selector(press), for: [.touchDown, .touchDragEnter])
+            candidate.addTarget(self, action: #selector(release), for: [.touchUpInside, .touchUpOutside, .touchCancel, .touchDragExit])
+        }
+
+        @objc private func press() {
+            picker?.tintColor = .white
+        }
+
+        @objc private func release() {
+            if !presenting { picker?.tintColor = FullPlayerFooterStyle.airPlayTint }
+        }
+
+        func routePickerViewWillBeginPresentingRoutes(_ routePickerView: AVRoutePickerView) {
+            presenting = true
+            routePickerView.tintColor = .white
+        }
+
+        func routePickerViewDidEndPresentingRoutes(_ routePickerView: AVRoutePickerView) {
+            presenting = false
+            routePickerView.tintColor = FullPlayerFooterStyle.airPlayTint
+        }
     }
 }
 

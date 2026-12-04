@@ -464,8 +464,8 @@ private struct PlayerCollapseOverlay: View, Animatable {
 
 private enum FullPlayerMetadataStyle {
     // Sampled from the supplied Apple Music screenshot, full player only.
-    static let artistTint = Color(red: 150.0 / 255, green: 151.0 / 255, blue: 137.0 / 255)
-    static let badgeTint = Color(red: 175.0 / 255, green: 175.0 / 255, blue: 165.0 / 255)
+    static let artistTint = Color(red: 237.0 / 255, green: 216.0 / 255, blue: 173.0 / 255)
+    static let badgeTint = Color(red: 255.0 / 255, green: 242.0 / 255, blue: 203.0 / 255)
     static let badgeSize: CGFloat = 14
     static func text(_ value: String, font: Font, color: Color) -> Text {
         guard value.unicodeScalars.contains(where: { $0.value == 0x1F174 }) else {
@@ -710,6 +710,7 @@ private struct PlaybackVolumeView: View {
         HStack(spacing: 0) {
             Image(systemName: "speaker.fill")
                 .font(.system(size: 13, weight: .regular))
+                .foregroundColor(active ? .white : .white.opacity(0.55))
                 .frame(width: 18, height: 28, alignment: .center)
                 .padding(.trailing, 6)
             GeometryReader { geo in
@@ -737,6 +738,7 @@ private struct PlaybackVolumeView: View {
             .accessibilityLabel(Text(L("device_volume")))
             Image(systemName: "speaker.wave.3.fill")
                 .font(.system(size: 15, weight: .regular))
+                .foregroundColor(active ? .white : .white.opacity(0.55))
                 .frame(width: 22, height: 28, alignment: .center)
                 .padding(.leading, 10)
         }

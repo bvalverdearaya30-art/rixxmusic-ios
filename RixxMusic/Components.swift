@@ -375,11 +375,24 @@ struct SongRow: View {
     var onPlay: ((Song) -> Void)? = nil
     // Set only for album track lists. Other lists retain their artwork.
     var albumTrackNumber: Int? = nil
+    var albumPrimaryArtist: String? = nil
     @State private var editing = false
     @State private var playlistRequest: PlaylistAddRequest?
     @State private var albumDestination: AlbumGroup?
 
     private var currentSong: Song { store.song(withID: song.id) ?? song }
+    private var titleLineHeight: CGFloat {
+        ceil(UIFont.systemFont(ofSize: 17, weight: .medium).lineHeight)
+    }
+    // As in an album track list, omit only a redundant sole album artist.
+    // Guest credits and a different artist must still appear underneath.
+    private var showsArtistLine: Bool {
+        guard albumTrackNumber != nil, let albumPrimaryArtist,
+              !albumPrimaryArtist.isEmpty else { return true }
+        let names = SongArtistCredits.names(in: currentSong.displayArtist)
+        return names.count != 1 ||
+            SongArtistCredits.normalized(names[0]) != SongArtistCredits.normalized(albumPrimaryArtist)
+    }
     private var albumNavigationActive: Binding<Bool> {
         Binding(
             get: { albumDestination != nil },
@@ -393,18 +406,15 @@ struct SongRow: View {
                 if let onPlay { onPlay(currentSong) }
                 else { player.play(song: currentSong, context: context) }
             } label: {
-                HStack(alignment: albumTrackNumber == nil ? .center : .firstTextBaseline,
+                HStack(alignment: albumTrackNumber == nil ? .center : .top,
                        spacing: albumTrackNumber == nil ? 12 : 6) {
                     if let albumTrackNumber {
-                        // Align the track number with the title's first baseline,
-                        // not the vertical center of the two-line metadata block.
-                        HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        // Center the dot and number within precisely the same
+                        // title-height band, whether the subtitle exists or not.
+                        HStack(alignment: .center, spacing: 12) {
                             Circle()
                                 .fill(MusicTypography.secondaryGray)
                                 .frame(width: 6, height: 6)
-                                .alignmentGuide(.firstTextBaseline) { dimensions in
-                                    dimensions[VerticalAlignment.center] + 5
-                                }
                                 .accessibilityHidden(true)
                             Text(String(currentSong.track > 0 ? currentSong.track : albumTrackNumber))
                                 .font(MusicTypography.listTitleFont)
@@ -413,14 +423,20 @@ struct SongRow: View {
                                 .fixedSize(horizontal: true, vertical: false)
                                 .frame(minWidth: 18, alignment: .leading)
                         }
+                        .frame(height: titleLineHeight, alignment: .center)
                     } else {
                         ArtworkView(currentSong.artworkData).frame(width: 48, height: 48)
                     }
                     VStack(alignment: .leading, spacing: 3) {
-                        MusicTypography.title(currentSong.displayTitle).font(MusicTypography.listTitleFont).lineLimit(1)
-                        MusicTypography.secondary(albumTrackNumber != nil ? currentSong.displayArtist : "\(currentSong.displayArtist) · \(currentSong.displayAlbum)")
-                            .font(MusicTypography.listArtistFont)
+                        MusicTypography.title(currentSong.displayTitle)
+                            .font(MusicTypography.listTitleFont)
                             .lineLimit(1)
+                            .frame(height: albumTrackNumber == nil ? nil : titleLineHeight, alignment: .center)
+                        if showsArtistLine {
+                            MusicTypography.secondary(albumTrackNumber != nil ? currentSong.displayArtist : "\(currentSong.displayArtist) · \(currentSong.displayAlbum)")
+                                .font(MusicTypography.listArtistFont)
+                                .lineLimit(1)
+                        }
                     }
                     .musicRowSeparatorLeading()
                     Spacer(minLength: 0)
@@ -446,7 +462,7 @@ struct SongRow: View {
             } label: {
                 Image(systemName: "ellipsis")
                     .foregroundColor(albumTrackNumber != nil ? MusicTypography.secondaryGray : .accentColor)
-                    .frame(height: albumTrackNumber != nil ? UIFont.systemFont(ofSize: 17, weight: .medium).lineHeight : nil)
+                    .frame(height: albumTrackNumber != nil ? titleLineHeight : nil)
                     .padding(.leading, 4)
             }
         }

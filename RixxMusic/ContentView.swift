@@ -547,7 +547,9 @@ struct AlbumDetailView: View {
             // Use the actual ID3 track number; fall back to its position in
             // the already disc/track-sorted album when metadata is missing.
             ForEach(Array(songs.enumerated()), id: \.element.id) { index, song in
-                SongRow(song: song, context: songs, onPlay: { play($0) }, albumTrackNumber: index + 1)
+                SongRow(song: song, context: songs, onPlay: { play($0) },
+                        albumTrackNumber: index + 1,
+                        albumPrimaryArtist: AlbumOrganizer.primaryArtist(in: songs.first?.displayArtist ?? album.artist))
                     .listRowInsets(EdgeInsets(top: 5, leading: 8, bottom: 5, trailing: 20))
             }
 

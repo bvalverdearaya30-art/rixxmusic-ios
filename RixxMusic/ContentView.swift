@@ -593,7 +593,7 @@ struct AlbumDetailView: View {
         }
         .playerScrollClearance()
         .listStyle(.plain)
-        .scrollContentBackground(.hidden)
+        .modifier(AlbumTransparentListModifier())
         .background {
             GeometryReader { geo in
                 ZStack {
@@ -614,8 +614,6 @@ struct AlbumDetailView: View {
             .allowsHitTesting(false)
         }
         .environment(\.colorScheme, .dark)
-        .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbarColorScheme(.dark, for: .navigationBar)
         .navigationTitle(MusicTypography.title(album.title))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -663,6 +661,20 @@ struct AlbumDetailView: View {
 
     private func shuffle() {
         player.playShuffled(context: songs, name: album.title)
+    }
+}
+
+private struct AlbumTransparentListModifier: ViewModifier {
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 16.0, *) {
+            content
+                .scrollContentBackground(.hidden)
+                .toolbarBackground(.hidden, for: .navigationBar)
+                .toolbarColorScheme(.dark, for: .navigationBar)
+        } else {
+            content
+        }
     }
 }
 

@@ -464,8 +464,8 @@ private struct PlayerCollapseOverlay: View, Animatable {
 
 private enum FullPlayerMetadataStyle {
     // Sampled from the supplied Apple Music screenshot, full player only.
-    static let artistTint = Color(red: 237.0 / 255, green: 216.0 / 255, blue: 173.0 / 255)
-    static let badgeTint = Color(red: 255.0 / 255, green: 242.0 / 255, blue: 203.0 / 255)
+    static let artistTint = Color(red: 182.0 / 255, green: 190.0 / 255, blue: 167.0 / 255)
+    static let badgeTint = Color(red: 205.0 / 255, green: 212.0 / 255, blue: 194.0 / 255)
     static let badgeSize: CGFloat = 14
     static func text(_ value: String, font: Font, color: Color) -> Text {
         guard value.unicodeScalars.contains(where: { $0.value == 0x1F174 }) else {
@@ -697,6 +697,17 @@ private struct PlaybackProgressView: View {
             })
             HStack { Text(formattedTime(elapsed)); Spacer(); Text("-" + formattedTime(maximum - elapsed)) }
                 .font(.system(size: 10, weight: .regular).monospacedDigit()).foregroundColor(.white.opacity(0.45))
+                .overlay(alignment: .center) {
+                    HStack(spacing: 2) {
+                        Image(systemName: "dolby.logo")
+                            .font(.system(size: 10, weight: .regular))
+                        Text("Dolby Atmos")
+                            .font(.system(size: 12, weight: .regular))
+                    }
+                    .foregroundColor(.white.opacity(0.45))
+                    .accessibilityLabel("Dolby Atmos, etiqueta visual")
+                    .allowsHitTesting(false)
+                }
         }
     }
 }

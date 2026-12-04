@@ -802,14 +802,14 @@ private struct AirPlayRoutePickerView: UIViewRepresentable {
             candidate.adjustsImageWhenHighlighted = false
             candidate.showsTouchWhenHighlighted = false
             candidate.addTarget(self, action: #selector(press), for: [.touchDown, .touchDragEnter])
-            candidate.addTarget(self, action: #selector(release), for: [.touchUpInside, .touchUpOutside, .touchCancel, .touchDragExit])
+            candidate.addTarget(self, action: #selector(restoreRouteTint), for: [.touchUpInside, .touchUpOutside, .touchCancel, .touchDragExit])
         }
 
         @objc private func press() {
             picker?.tintColor = .white
         }
 
-        @objc private func release() {
+        @objc private func restoreRouteTint() {
             if !presenting { picker?.tintColor = FullPlayerFooterStyle.airPlayTint }
         }
 

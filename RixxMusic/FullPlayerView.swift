@@ -1013,9 +1013,15 @@ struct QueueView: View {
                 }
                 Section("A continuación") {
                     ForEach((min(player.currentIndex + 1, player.queue.count))..<player.queue.count, id: \.self) { index in
-                        queueRow(player.queue[index], current: false)
-                            .contentShape(Rectangle())
-                            .onTapGesture { if !editing.isEditing { player.selectQueueIndex(index); presentation.wrappedValue.dismiss() } }
+                        Button {
+                            guard player.queue.indices.contains(index), index > player.currentIndex else { return }
+                            player.selectQueueIndex(index)
+                        } label: {
+                            queueRow(player.queue[index], current: false)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
                     }
                     .onMove { offsets, destination in player.moveUpcoming(from: offsets, to: destination) }
                     .onDelete { offsets in

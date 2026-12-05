@@ -503,8 +503,36 @@ enum PlaybackQueueOrder {
         if let index = remaining.firstIndex(where: { $0.id == song.id }) {
             remaining.remove(at: index)
         }
-        remaining.shuffle()
-        return [song] + remaining
+        // Randomize within artist buckets, then interleave artists. Prefer
+        // larger buckets so dominant artists do not pile up at the end.
+        func artistKey(_ track: Song) -> String {
+            SongArtistCredits.normalized(SongArtistCredits.primaryName(in: track.displayArtist))
+        }
+        var buckets = Dictionary(grouping: remaining, by: artistKey)
+        for key in Array(buckets.keys) { buckets[key]?.shuffle() }
+        var result = [song]
+        result.reserveCapacity(remaining.count + 1)
+        var recent = [artistKey(song)]
+        while !buckets.isEmpty {
+            let keys = Array(buckets.keys)
+            let last = recent.last
+            let different = keys.filter { $0 != last }
+            let eligible = different.isEmpty ? keys : different
+            let largest = eligible.map { buckets[$0]?.count ?? 0 }.max() ?? 0
+            // A large bucket must be drained early when it risks unavoidable repeats.
+            let total = remaining.count - (result.count - 1)
+            let urgent = eligible.filter { (buckets[$0]?.count ?? 0) * 2 >= total + 1 }
+            let fresh = eligible.filter { !recent.contains($0) }
+            let pool = !urgent.isEmpty ? urgent : (!fresh.isEmpty ? fresh : eligible)
+            let preferred = pool.filter { (buckets[$0]?.count ?? 0) >= max(1, largest / 2) }
+            guard let key = (preferred.isEmpty ? pool : preferred).randomElement(),
+                  let next = buckets[key]?.popLast() else { break }
+            result.append(next)
+            if buckets[key]?.isEmpty == true { buckets.removeValue(forKey: key) }
+            recent.append(key)
+            if recent.count > 3 { recent.removeFirst() }
+        }
+        return result
     }
 
     static func reordered(_ songs: [Song], following source: [Song]) -> [Song] {

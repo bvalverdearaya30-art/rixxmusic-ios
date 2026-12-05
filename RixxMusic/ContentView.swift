@@ -799,6 +799,45 @@ struct SongListView: View {
     var body: some View {
         let visibleSongs = filteredSongs
         List {
+            if isFavorites && !selecting {
+                HStack(spacing: 14) {
+                    Button {
+                        player.playShuffled(context: visibleSongs, name: L("favorites"), isFavorites: true)
+                    } label: {
+                        Image(systemName: "shuffle")
+                            .font(.system(size: 18, weight: .semibold))
+                            .frame(width: 48, height: 48)
+                            .background(Color.primary.opacity(0.10), in: Circle())
+                            .foregroundColor(.primary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text(L("shuffle")))
+
+                    Button {
+                        guard let first = visibleSongs.first else { return }
+                        player.setShuffle(false)
+                        store.updateSettings { $0.shuffle = false }
+                        player.play(song: first, context: visibleSongs, name: L("favorites"), isFavorites: true)
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "play.fill")
+                                .font(.system(size: 14, weight: .semibold))
+                            Text(L("play"))
+                                .font(.system(size: 16, weight: .bold))
+                        }
+                        .foregroundColor(.black)
+                        .frame(width: 160, height: 48)
+                        .background(Color.white, in: Capsule())
+                        .overlay(Capsule().stroke(Color.primary.opacity(0.12), lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+                .disabled(visibleSongs.isEmpty)
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+            }
             if selecting {
                 Section {
                     Button(L("select_all_songs")) { selectedIDs = Set(songs.map(\.id)) }

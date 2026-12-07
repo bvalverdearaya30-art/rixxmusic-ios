@@ -327,6 +327,7 @@ private struct MiniPlayerGlass: ViewModifier {
 }
 
 struct CollectionDetailHeader: View {
+    @Environment(\.colorScheme) private var colorScheme
     let artworkData: Data?
     let title: String
     let subtitle: String
@@ -395,7 +396,7 @@ struct CollectionDetailHeader: View {
                 .font(.system(size: 18, weight: .semibold))
                 .frame(width: 48, height: 48)
                 .background(Color.white.opacity(0.10), in: Circle())
-                .foregroundColor(.white)
+                .foregroundColor(colorScheme == .light ? .black : .white)
         }
         .buttonStyle(.plain)
         .disabled(disabled)

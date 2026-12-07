@@ -498,15 +498,18 @@ enum PlaylistListSortMode: String, Codable, CaseIterable, Identifiable {
 
 // The displayed collection order is independent of the temporary playback shuffle.
 enum PlaybackQueueOrder {
+    private static func artistKey(_ track: Song) -> String {
+        SongArtistCredits.normalized(SongArtistCredits.primaryName(in: track.displayArtist))
+    }
+
+    static func randomStartingSong(_ songs: [Song]) -> Song? {
+        Dictionary(grouping: songs, by: artistKey).values.randomElement()?.randomElement()
+    }
+
     static func shuffled(_ songs: [Song], startingAt song: Song) -> [Song] {
         var remaining = songs
         if let index = remaining.firstIndex(where: { $0.id == song.id }) {
             remaining.remove(at: index)
-        }
-        // Randomize within artist buckets, then interleave artists. Prefer
-        // larger buckets so dominant artists do not pile up at the end.
-        func artistKey(_ track: Song) -> String {
-            SongArtistCredits.normalized(SongArtistCredits.primaryName(in: track.displayArtist))
         }
         var buckets = Dictionary(grouping: remaining, by: artistKey)
         for key in Array(buckets.keys) { buckets[key]?.shuffle() }
@@ -515,21 +518,25 @@ enum PlaybackQueueOrder {
         var recent = [artistKey(song)]
         while !buckets.isEmpty {
             let keys = Array(buckets.keys)
-            let last = recent.last
-            let different = keys.filter { $0 != last }
+            let different = keys.filter { $0 != recent.last }
             let eligible = different.isEmpty ? keys : different
-            let largest = eligible.map { buckets[$0]?.count ?? 0 }.max() ?? 0
-            // A large bucket must be drained early when it risks unavoidable repeats.
-            let total = remaining.count - (result.count - 1)
-            let urgent = eligible.filter { (buckets[$0]?.count ?? 0) * 2 >= total + 1 }
-            let fresh = eligible.filter { !recent.contains($0) }
-            let pool = !urgent.isEmpty ? urgent : (!fresh.isEmpty ? fresh : eligible)
-            let preferred = pool.filter { (buckets[$0]?.count ?? 0) >= max(1, largest / 2) }
-            guard let key = (preferred.isEmpty ? pool : preferred).randomElement(),
-                  let next = buckets[key]?.popLast() else { break }
+            // Every eligible artist has a chance, regardless of catalogue size.
+            // A soft recent-artist penalty avoids rigid round-robin patterns.
+            let weights = eligible.map { key -> Double in
+                let count = Double(buckets[key]?.count ?? 1)
+                let recency = recent.contains(key) ? 0.35 : 1.0
+                return pow(count, 0.20) * recency
+            }
+            var draw = Double.random(in: 0..<weights.reduce(0, +))
+            var chosen = eligible[eligible.count - 1]
+            for (key, weight) in zip(eligible, weights) {
+                draw -= weight
+                if draw < 0 { chosen = key; break }
+            }
+            guard let next = buckets[chosen]?.popLast() else { break }
             result.append(next)
-            if buckets[key]?.isEmpty == true { buckets.removeValue(forKey: key) }
-            recent.append(key)
+            if buckets[chosen]?.isEmpty == true { buckets.removeValue(forKey: chosen) }
+            recent.append(chosen)
             if recent.count > 3 { recent.removeFirst() }
         }
         return result

@@ -175,7 +175,7 @@ final class AudioEngine: NSObject, ObservableObject {
     }
 
     func playShuffled(context: [Song], name: String = "", playlistID: String? = nil, isFavorites: Bool = false) {
-        guard let first = context.randomElement() else { return }
+        guard let first = PlaybackQueueOrder.randomStartingSong(context) else { return }
         shuffle = true
         store.updateSettings { $0.shuffle = true }
         play(song: first, context: context, name: name, playlistID: playlistID, isFavorites: isFavorites)

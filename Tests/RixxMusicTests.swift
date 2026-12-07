@@ -421,15 +421,28 @@ final class RixxMusicTests: XCTestCase {
         let minor = (0..<100).map { makeSong(id: "minor-\($0)", artist: "Minor \($0)") }
         let songs = major + minor
         var minorCount = 0
-        for _ in 0..<20 {
+        var adjacentMajor = false
+        var longMinorRun = false
+        for _ in 0..<40 {
             let queue = PlaybackQueueOrder.shuffled(songs, startingAt: major[0])
             XCTAssertEqual(queue.first?.id, major[0].id)
             XCTAssertEqual(queue.count, songs.count)
             XCTAssertEqual(Set(queue.map(\.id)), Set(songs.map(\.id)))
             minorCount += queue.prefix(20).filter { $0.id.hasPrefix("minor-") }.count
+            var run = 0
+            var previousMajor = false
+            for track in queue.prefix(40) {
+                let isMajor = track.id.hasPrefix("major-")
+                if isMajor && previousMajor { adjacentMajor = true }
+                run = isMajor ? 0 : run + 1
+                if run >= 5 { longMinorRun = true }
+                previousMajor = isMajor
+            }
         }
-        XCTAssertGreaterThan(minorCount, 180)
-        XCTAssertLessThan(minorCount, 330)
+        XCTAssertGreaterThan(minorCount, 300)
+        XCTAssertLessThan(minorCount, 590)
+        XCTAssertTrue(adjacentMajor)
+        XCTAssertTrue(longMinorRun)
     }
 
     func testPlaybackOrderFollowsPlaylistSortAndKeepsQueueOnlyEntries() {

@@ -508,14 +508,49 @@ enum PlaybackQueueOrder {
         return Set(ranked.filter { (buckets[$0]?.count ?? 0) >= max(3, median * 2) })
     }
 
+    // A soft group balance, not an alternating schedule or a fixed artist gap.
+    private static func frequentProbability(_ buckets: [String: [Song]], frequent: Set<String>) -> Double {
+        let total = buckets.values.reduce(0) { $0 + $1.count }
+        guard total > 0 else { return 0 }
+        let major = buckets.reduce(0) { $0 + (frequent.contains($1.key) ? $1.value.count : 0) }
+        let share = Double(major) / Double(total)
+        return 0.40 * share + 0.60 * min(share, 0.25)
+    }
+
+    private static func pickArtist(_ buckets: [String: [Song]], frequent: Set<String>,
+                                   probability: Double, recent: [String]) -> String? {
+        let keys = Array(buckets.keys)
+        guard !keys.isEmpty else { return nil }
+        let major = keys.filter { frequent.contains($0) }
+        let minor = keys.filter { !frequent.contains($0) }
+        // Local feedback discourages long one-sided runs without forbidding any order.
+        let recentShare = recent.isEmpty ? probability :
+            Double(recent.filter { frequent.contains($0) }.count) / Double(recent.count)
+        let chance = min(0.95, max(0.05, probability + 0.28 * (probability - recentShare)))
+        let preferred = Double.random(in: 0..<1) < chance ? major : minor
+        let pool = preferred.isEmpty ? keys : preferred
+        let weights = pool.map { key -> Double in
+            let count = Double(buckets[key]?.count ?? 1)
+            let adjacent = recent.last == key
+            let repeated = adjacent && recent.dropLast().last == key
+            // Even adjacent songs remain possible; long same-artist streaks are less likely.
+            return count.squareRoot() * (repeated ? 0.08 : (adjacent ? 0.45 : 1.0))
+        }
+        var draw = Double.random(in: 0..<weights.reduce(0, +))
+        for (key, weight) in zip(pool, weights) {
+            draw -= weight
+            if draw < 0 { return key }
+        }
+        return pool.last
+    }
+
     static func randomStartingSong(_ songs: [Song]) -> Song? {
         let buckets = Dictionary(grouping: songs, by: artistKey)
         let frequent = frequentArtists(buckets)
-        let lessFrequent = buckets.keys.filter { !frequent.contains($0) }
-        if Int.random(in: 0..<4) != 0, let key = lessFrequent.randomElement() {
-            return buckets[key]?.randomElement()
-        }
-        return buckets.values.randomElement()?.randomElement()
+        guard let key = pickArtist(buckets, frequent: frequent,
+                                   probability: frequentProbability(buckets, frequent: frequent),
+                                   recent: []) else { return nil }
+        return buckets[key]?.randomElement()
     }
 
     static func shuffled(_ songs: [Song], startingAt song: Song) -> [Song] {
@@ -523,32 +558,30 @@ enum PlaybackQueueOrder {
         if let index = remaining.firstIndex(where: { $0.id == song.id }) {
             remaining.remove(at: index)
         }
-        let frequent = frequentArtists(Dictionary(grouping: songs, by: artistKey))
+        let original = Dictionary(grouping: songs, by: artistKey)
+        let frequent = frequentArtists(original)
+        let initialChance = frequentProbability(original, frequent: frequent)
         var buckets = Dictionary(grouping: remaining, by: artistKey)
         for key in Array(buckets.keys) { buckets[key]?.shuffle() }
         var result = [song]
-        var previous = artistKey(song)
-        var gap = frequent.contains(previous) ? 0 : 1
-        var target = Int.random(in: 1...3)
+        result.reserveCapacity(remaining.count + 1)
+        var recent = [artistKey(song)]
         while !buckets.isEmpty {
-            let keys = Array(buckets.keys)
-            let major = keys.filter { frequent.contains($0) }
-            let minor = keys.filter { !frequent.contains($0) }
-            let preferred = gap >= target ? major : minor
-            let pool = preferred.isEmpty ? keys : preferred
-            let different = pool.filter { $0 != previous }
-            let alternatives = keys.filter { $0 != previous }
-            let eligible = !different.isEmpty ? different : (!alternatives.isEmpty ? alternatives : pool)
-            guard let key = eligible.randomElement(), let next = buckets[key]?.popLast() else { break }
+            // Gradually relax the balance as songs are consumed, to avoid front-loading
+            // all less frequent artists and leaving only the largest catalogues at the end.
+            let remainingShare = frequentProbability(buckets, frequent: frequent)
+            let progress = Double(result.count) / Double(max(1, songs.count))
+            let majorRemaining = buckets.reduce(0) { $0 + (frequent.contains($1.key) ? $1.value.count : 0) }
+            let rawShare = Double(majorRemaining) / Double(max(1, songs.count - result.count))
+            let base = 0.65 * initialChance + 0.35 * remainingShare
+            let correction = min(1.0, progress * 1.5)
+            let probability = base * (1 - correction) + rawShare * correction
+            guard let key = pickArtist(buckets, frequent: frequent, probability: probability, recent: recent),
+                  let next = buckets[key]?.popLast() else { break }
             result.append(next)
             if buckets[key]?.isEmpty == true { buckets.removeValue(forKey: key) }
-            if frequent.contains(key) {
-                gap = 0
-                target = Int.random(in: 1...3)
-            } else {
-                gap += 1
-            }
-            previous = key
+            recent.append(key)
+            if recent.count > 8 { recent.removeFirst() }
         }
         return result
     }

@@ -503,7 +503,9 @@ enum PlaybackQueueOrder {
     }
 
     static func randomStartingSong(_ songs: [Song]) -> Song? {
-        Dictionary(grouping: songs, by: artistKey).values.randomElement()?.randomElement()
+        // Mix song-proportional and artist-uniform selection.
+        if Double.random(in: 0..<1) < 0.75 { return songs.randomElement() }
+        return Dictionary(grouping: songs, by: artistKey).values.randomElement()?.randomElement()
     }
 
     static func shuffled(_ songs: [Song], startingAt song: Song) -> [Song] {
@@ -522,10 +524,12 @@ enum PlaybackQueueOrder {
             let eligible = different.isEmpty ? keys : different
             // Every eligible artist has a chance, regardless of catalogue size.
             // A soft recent-artist penalty avoids rigid round-robin patterns.
+            let total = Double(eligible.reduce(0) { $0 + (buckets[$1]?.count ?? 0) })
             let weights = eligible.map { key -> Double in
                 let count = Double(buckets[key]?.count ?? 1)
-                let recency = recent.contains(key) ? 0.35 : 1.0
-                return pow(count, 0.20) * recency
+                let recency = recent.contains(key) ? 0.85 : 1.0
+                // Preserve the catalogue's mix while giving small artists extra chances.
+                return (0.75 * count / total + 0.25 / Double(eligible.count)) * recency
             }
             var draw = Double.random(in: 0..<weights.reduce(0, +))
             var chosen = eligible[eligible.count - 1]

@@ -416,15 +416,20 @@ final class RixxMusicTests: XCTestCase {
         XCTAssertEqual(songs.firstIndex(where: { $0.id == shuffled[0].id }), 2)
     }
 
-    func testShuffleIncludesSmallArtistsEarly() {
-        let major = (0..<300).map { makeSong(id: "major-\($0)", artist: "Major") }
-        let minor = (0..<30).map { makeSong(id: "minor-\($0)", artist: "Minor \($0)") }
+    func testShuffleBalancesLargeAndSmallArtists() {
+        let major = (0..<300).map { makeSong(id: "major-\($0)", artist: "Major \($0 % 3)") }
+        let minor = (0..<100).map { makeSong(id: "minor-\($0)", artist: "Minor \($0)") }
         let songs = major + minor
-        let queue = PlaybackQueueOrder.shuffled(songs, startingAt: major[0])
-        XCTAssertEqual(queue.count, songs.count)
-        XCTAssertEqual(Set(queue.map(\.id)), Set(songs.map(\.id)))
-        XCTAssertTrue(queue[1].id.hasPrefix("minor-"))
-        XCTAssertGreaterThanOrEqual(queue.prefix(20).filter { $0.id.hasPrefix("minor-") }.count, 10)
+        var minorCount = 0
+        for _ in 0..<20 {
+            let queue = PlaybackQueueOrder.shuffled(songs, startingAt: major[0])
+            XCTAssertEqual(queue.first?.id, major[0].id)
+            XCTAssertEqual(queue.count, songs.count)
+            XCTAssertEqual(Set(queue.map(\.id)), Set(songs.map(\.id)))
+            minorCount += queue.prefix(20).filter { $0.id.hasPrefix("minor-") }.count
+        }
+        XCTAssertGreaterThan(minorCount, 40)
+        XCTAssertLessThan(minorCount, 180)
     }
 
     func testPlaybackOrderFollowsPlaylistSortAndKeepsQueueOnlyEntries() {

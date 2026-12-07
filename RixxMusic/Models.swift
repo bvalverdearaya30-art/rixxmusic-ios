@@ -503,9 +503,7 @@ enum PlaybackQueueOrder {
     }
 
     static func randomStartingSong(_ songs: [Song]) -> Song? {
-        // Mix song-proportional and artist-uniform selection.
-        if Double.random(in: 0..<1) < 0.75 { return songs.randomElement() }
-        return Dictionary(grouping: songs, by: artistKey).values.randomElement()?.randomElement()
+        songs.randomElement()
     }
 
     static func shuffled(_ songs: [Song], startingAt song: Song) -> [Song] {
@@ -513,37 +511,56 @@ enum PlaybackQueueOrder {
         if let index = remaining.firstIndex(where: { $0.id == song.id }) {
             remaining.remove(at: index)
         }
-        var buckets = Dictionary(grouping: remaining, by: artistKey)
-        for key in Array(buckets.keys) { buckets[key]?.shuffle() }
-        var result = [song]
-        result.reserveCapacity(remaining.count + 1)
-        var recent = [artistKey(song)]
-        while !buckets.isEmpty {
-            let keys = Array(buckets.keys)
-            let different = keys.filter { $0 != recent.last }
-            let eligible = different.isEmpty ? keys : different
-            // Every eligible artist has a chance, regardless of catalogue size.
-            // A soft recent-artist penalty avoids rigid round-robin patterns.
-            let total = Double(eligible.reduce(0) { $0 + (buckets[$1]?.count ?? 0) })
-            let weights = eligible.map { key -> Double in
-                let count = Double(buckets[key]?.count ?? 1)
-                let recency = recent.contains(key) ? 0.85 : 1.0
-                // Preserve the catalogue's mix while giving small artists extra chances.
-                return (0.75 * count / total + 0.25 / Double(eligible.count)) * recency
+        guard !remaining.isEmpty else { return [song] }
+        // Compare complete random permutations, not artist-weighted draws.
+        // Penalize clustering and local deviations from the source artist mix.
+        let counts = Dictionary(grouping: remaining, by: artistKey).mapValues { $0.count }
+        let total = Double(remaining.count)
+        let tagged = remaining.map { (song: $0, artist: artistKey($0)) }
+        let startArtist = artistKey(song)
+        func score(_ candidate: [(song: Song, artist: String)]) -> Double {
+            var penalty = 0.0
+            var previous = startArtist
+            var streak = 1
+            var seen: [String: Int] = [:]
+            var block: [String: Int] = [:]
+            for (index, item) in candidate.enumerated() {
+                let key = item.artist
+                streak = key == previous ? streak + 1 : 1
+                if streak > 1 { penalty += Double(streak - 1) * Double(streak - 1) }
+                previous = key
+                seen[key, default: 0] += 1
+                block[key, default: 0] += 1
+                let n = index + 1
+                if n == 10 || n == 30 || n == 100 {
+                    for (artist, count) in counts {
+                        let expected = Double(n) * Double(count) / total
+                        let delta = Double(seen[artist, default: 0]) - expected
+                        penalty += 3 * delta * delta / max(1, expected)
+                    }
+                }
+                if n % 20 == 0 {
+                    for (artist, count) in block {
+                        let expected = 20 * Double(counts[artist, default: 0]) / total
+                        let excess = max(0, Double(count) - expected - 1)
+                        penalty += excess * excess
+                    }
+                    block.removeAll(keepingCapacity: true)
+                }
             }
-            var draw = Double.random(in: 0..<weights.reduce(0, +))
-            var chosen = eligible[eligible.count - 1]
-            for (key, weight) in zip(eligible, weights) {
-                draw -= weight
-                if draw < 0 { chosen = key; break }
-            }
-            guard let next = buckets[chosen]?.popLast() else { break }
-            result.append(next)
-            if buckets[chosen]?.isEmpty == true { buckets.removeValue(forKey: chosen) }
-            recent.append(chosen)
-            if recent.count > 3 { recent.removeFirst() }
+            return penalty
         }
-        return result
+        var best = tagged.shuffled()
+        var bestScore = score(best)
+        for _ in 0..<15 {
+            let candidate = tagged.shuffled()
+            let candidateScore = score(candidate)
+            if candidateScore < bestScore {
+                best = candidate
+                bestScore = candidateScore
+            }
+        }
+        return [song] + best.map { $0.song }
     }
 
     static func reordered(_ songs: [Song], following source: [Song]) -> [Song] {

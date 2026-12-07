@@ -560,47 +560,14 @@ struct AlbumDetailView: View {
     }
 
     private var songs: [Song] { album.songs }
-    private var artistKey: String {
-        SongArtistCredits.normalized(SongArtistCredits.primaryName(in: album.artist))
-    }
-    private var currentSongIDs: Set<String> { Set(songs.map(\.id)) }
-
-    private var moreAlbums: [AlbumGroup] {
-        store.albumGroups().filter { candidate in
-            candidate.id != album.id && candidate.songs.contains {
-                SongArtistCredits.normalized(SongArtistCredits.primaryArtist(in: $0)) == artistKey
-            }
-        }
-    }
-
-    private var appearingAlbums: [AlbumGroup] {
-        store.albumGroups().filter { candidate in
-            candidate.id != album.id && candidate.songs.contains { song in
-                SongArtistCredits.artists(in: song).contains {
-                    SongArtistCredits.normalized($0) == artistKey
-                } && SongArtistCredits.normalized(SongArtistCredits.primaryArtist(in: song)) != artistKey
-            }
-        }
-    }
-
-    private var featuredSongs: [Song] {
-        store.sortedSongs().filter { song in
-            !currentSongIDs.contains(song.id) &&
-            SongArtistCredits.artists(in: song).contains {
-                SongArtistCredits.normalized($0) == artistKey
-            } &&
-            SongArtistCredits.normalized(SongArtistCredits.primaryArtist(in: song)) != artistKey
-        }
-    }
-
-    private var moreSongs: [Song] {
-        store.sortedSongs().filter { song in
-            !currentSongIDs.contains(song.id) &&
-            SongArtistCredits.normalized(SongArtistCredits.primaryArtist(in: song)) == artistKey
-        }
-    }
-
     var body: some View {
+        let album = self.album
+        let songs = album.songs
+        let related = store.relatedContent(for: album)
+        let moreAlbums = related.moreAlbums
+        let appearingAlbums = related.appearingAlbums
+        let featuredSongs = related.featuredSongs
+        let moreSongs = related.moreSongs
         List {
             CollectionDetailHeader(
                 artworkData: store.albumArtwork(for: album),
@@ -1329,7 +1296,7 @@ private struct RelatedAlbumCard: View {
             AlbumDetailView(album: album)
         } label: {
             VStack(alignment: .leading, spacing: 6) {
-                ArtworkView(store.albumArtwork(for: album), cornerRadius: 9)
+                ArtworkView(store.albumArtwork(for: album), cornerRadius: 9, thumbnailPixels: 480)
                     .frame(width: artworkSize, height: artworkSize)
                 MusicTypography.listTitle(album.title)
                     .foregroundStyle(.primary)
@@ -1356,7 +1323,7 @@ private struct RelatedSongCard: View {
             player.play(song: song, context: context, name: song.displayAlbum)
         } label: {
             VStack(alignment: .leading, spacing: 6) {
-                ArtworkView(song.artworkData, cornerRadius: 9)
+                ArtworkView(song.artworkData, cornerRadius: 9, thumbnailPixels: 480)
                     .frame(width: artworkSize, height: artworkSize)
                 MusicTypography.listTitle(song.displayTitle)
                     .foregroundStyle(.primary)

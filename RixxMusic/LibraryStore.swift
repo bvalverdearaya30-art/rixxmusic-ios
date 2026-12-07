@@ -58,6 +58,13 @@ enum LibraryStoreError: LocalizedError {
     }
 }
 
+struct AlbumRelatedContent {
+    var moreAlbums: [AlbumGroup] = []
+    var appearingAlbums: [AlbumGroup] = []
+    var featuredSongs: [Song] = []
+    var moreSongs: [Song] = []
+}
+
 final class LibraryStore: ObservableObject {
     static let shared = LibraryStore()
 
@@ -69,6 +76,7 @@ final class LibraryStore: ObservableObject {
                     playlistSongCache.removeAll()
                     songIndex = nil
                     albumGroupsCache = nil
+                    relatedContentCache = nil
                 }
         }
     }
@@ -89,6 +97,7 @@ final class LibraryStore: ObservableObject {
     private var playlistSongCache: [String: (SortMode, SortDirection, [Song])] = [:]
     private var songIndex: [String: Song]?
     private var albumGroupsCache: [AlbumGroup]?
+    private var relatedContentCache: (albumID: String, mode: SortMode, direction: SortDirection, content: AlbumRelatedContent)?
     private var updatingReferencesOnly = false
     private let libraryWriteQueue = DispatchQueue(label: "com.rixxmusic.library.persistence", qos: .utility)
     private let settingsWriteQueue = DispatchQueue(label: "com.rixxmusic.settings.persistence", qos: .utility)
@@ -910,6 +919,41 @@ final class LibraryStore: ObservableObject {
         return groups
     }
 
+    func relatedContent(for album: AlbumGroup) -> AlbumRelatedContent {
+        if let cached = relatedContentCache, cached.albumID == album.id,
+           cached.mode == settings.sortMode, cached.direction == settings.sortDirection {
+            return cached.content
+        }
+        let key = SongArtistCredits.normalized(SongArtistCredits.primaryName(in: album.artist))
+        let excluded = Set(album.songs.map(\.id))
+        var result = AlbumRelatedContent()
+        // Classify each song once, and reuse that classification for album sections.
+        var own = Set<String>()
+        var featured = Set<String>()
+        for song in sortedSongs() where !excluded.contains(song.id) {
+            let primary = SongArtistCredits.normalized(SongArtistCredits.primaryArtist(in: song))
+            if primary == key {
+                own.insert(song.id)
+                result.moreSongs.append(song)
+            } else if SongArtistCredits.artists(in: song).contains(where: {
+                SongArtistCredits.normalized($0) == key
+            }) {
+                featured.insert(song.id)
+                result.featuredSongs.append(song)
+            }
+        }
+        for candidate in albumGroups() where candidate.id != album.id {
+            if candidate.songs.contains(where: { own.contains($0.id) }) {
+                result.moreAlbums.append(candidate)
+            }
+            if candidate.songs.contains(where: { featured.contains($0.id) }) {
+                result.appearingAlbums.append(candidate)
+            }
+        }
+        relatedContentCache = (album.id, settings.sortMode, settings.sortDirection, result)
+        return result
+    }
+
     func albumArtwork(for album: AlbumGroup) -> Data? {
         if let override = library.albumArtworkOverrides?[album.id] {
             return override.isEmpty ? nil : override
@@ -945,6 +989,7 @@ final class LibraryStore: ObservableObject {
         sortedCache = nil
         sortedSubsetCache = nil
         albumGroupsCache = nil
+        relatedContentCache = nil
         saveSettings()
     }
 

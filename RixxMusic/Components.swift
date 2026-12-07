@@ -122,6 +122,11 @@ final class ArtworkCache {
         return isRotated ? CGFloat(height / width) : CGFloat(width / height)
     }
 
+    func cachedImage(_ data: Data?, pixels: Int) -> UIImage? {
+        guard let data else { return nil }
+        return cache.object(forKey: "\(Self.fingerprint(data))-\(pixels)" as NSString)
+    }
+
     func image(_ data: Data?, pixels: Int = 900) -> UIImage? {
         guard let data = data else { return nil }
         let key = "\(Self.fingerprint(data))-\(pixels)" as NSString
@@ -144,16 +149,20 @@ struct ArtworkView: View {
     let data: Data?
     let cornerRadius: CGFloat
     let contentMode: ContentMode
+    let thumbnailPixels: Int?
     @State private var cachedImage: UIImage?
 
-    init(_ data: Data?, cornerRadius: CGFloat = 8, contentMode: ContentMode = .fill) {
+    init(_ data: Data?, cornerRadius: CGFloat = 8, contentMode: ContentMode = .fill,
+         thumbnailPixels: Int? = nil) {
         self.data = data
         self.cornerRadius = cornerRadius
         self.contentMode = contentMode
+        self.thumbnailPixels = thumbnailPixels
     }
 
     var body: some View {
         GeometryReader { geometry in
+        let pixels = thumbnailPixels ?? (geometry.size.width <= 100 ? 180 : 1000)
         Group {
             if let image = cachedImage {
                 Image(uiImage: image).resizable().aspectRatio(contentMode: contentMode)
@@ -169,11 +178,17 @@ struct ArtworkView: View {
         }
         .frame(width: geometry.size.width, height: geometry.size.height)
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-        .task(id: ArtworkCache.fingerprint(data) + "-" + String(geometry.size.width <= 100 ? 180 : 1000)) {
+        .task(id: ArtworkCache.fingerprint(data) + "-" + String(pixels)) {
             let source = data
-            let pixels = geometry.size.width <= 100 ? 180 : 1000
+            if let image = ArtworkCache.shared.cachedImage(source, pixels: pixels) {
+                if !Task.isCancelled { cachedImage = image }
+                return
+            }
             cachedImage = nil
-            let image = await Task.detached(priority: .utility) { ArtworkCache.shared.image(source, pixels: pixels) }.value
+            let image = await Task.detached(priority: .utility) {
+                guard source != nil else { return nil as UIImage? }
+                return ArtworkCache.shared.image(source, pixels: pixels)
+            }.value
             if !Task.isCancelled { cachedImage = image }
         }
         }

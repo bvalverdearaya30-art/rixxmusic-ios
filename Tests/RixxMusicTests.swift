@@ -428,8 +428,8 @@ final class RixxMusicTests: XCTestCase {
             XCTAssertEqual(Set(queue.map(\.id)), Set(songs.map(\.id)))
             minorCount += queue.prefix(20).filter { $0.id.hasPrefix("minor-") }.count
         }
-        XCTAssertGreaterThan(minorCount, 40)
-        XCTAssertLessThan(minorCount, 180)
+        XCTAssertGreaterThan(minorCount, 180)
+        XCTAssertLessThan(minorCount, 330)
     }
 
     func testPlaybackOrderFollowsPlaylistSortAndKeepsQueueOnlyEntries() {

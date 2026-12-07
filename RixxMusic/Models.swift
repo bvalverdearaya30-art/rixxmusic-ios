@@ -502,8 +502,20 @@ enum PlaybackQueueOrder {
         SongArtistCredits.normalized(SongArtistCredits.primaryName(in: track.displayArtist))
     }
 
+    private static func frequentArtists(_ buckets: [String: [Song]]) -> Set<String> {
+        let ranked = buckets.keys.sorted { (buckets[$0]?.count ?? 0) > (buckets[$1]?.count ?? 0) }
+        let median = ranked.isEmpty ? 0 : (buckets[ranked[ranked.count / 2]]?.count ?? 0)
+        return Set(ranked.filter { (buckets[$0]?.count ?? 0) >= max(3, median * 2) })
+    }
+
     static func randomStartingSong(_ songs: [Song]) -> Song? {
-        songs.randomElement()
+        let buckets = Dictionary(grouping: songs, by: artistKey)
+        let frequent = frequentArtists(buckets)
+        let lessFrequent = buckets.keys.filter { !frequent.contains($0) }
+        if Int.random(in: 0..<4) != 0, let key = lessFrequent.randomElement() {
+            return buckets[key]?.randomElement()
+        }
+        return buckets.values.randomElement()?.randomElement()
     }
 
     static func shuffled(_ songs: [Song], startingAt song: Song) -> [Song] {
@@ -511,56 +523,34 @@ enum PlaybackQueueOrder {
         if let index = remaining.firstIndex(where: { $0.id == song.id }) {
             remaining.remove(at: index)
         }
-        guard !remaining.isEmpty else { return [song] }
-        // Compare complete random permutations, not artist-weighted draws.
-        // Penalize clustering and local deviations from the source artist mix.
-        let counts = Dictionary(grouping: remaining, by: artistKey).mapValues { $0.count }
-        let total = Double(remaining.count)
-        let tagged = remaining.map { (song: $0, artist: artistKey($0)) }
-        let startArtist = artistKey(song)
-        func score(_ candidate: [(song: Song, artist: String)]) -> Double {
-            var penalty = 0.0
-            var previous = startArtist
-            var streak = 1
-            var seen: [String: Int] = [:]
-            var block: [String: Int] = [:]
-            for (index, item) in candidate.enumerated() {
-                let key = item.artist
-                streak = key == previous ? streak + 1 : 1
-                if streak > 1 { penalty += Double(streak - 1) * Double(streak - 1) }
-                previous = key
-                seen[key, default: 0] += 1
-                block[key, default: 0] += 1
-                let n = index + 1
-                if n == 10 || n == 30 || n == 100 {
-                    for (artist, count) in counts {
-                        let expected = Double(n) * Double(count) / total
-                        let delta = Double(seen[artist, default: 0]) - expected
-                        penalty += 3 * delta * delta / max(1, expected)
-                    }
-                }
-                if n % 20 == 0 {
-                    for (artist, count) in block {
-                        let expected = 20 * Double(counts[artist, default: 0]) / total
-                        let excess = max(0, Double(count) - expected - 1)
-                        penalty += excess * excess
-                    }
-                    block.removeAll(keepingCapacity: true)
-                }
+        let frequent = frequentArtists(Dictionary(grouping: songs, by: artistKey))
+        var buckets = Dictionary(grouping: remaining, by: artistKey)
+        for key in Array(buckets.keys) { buckets[key]?.shuffle() }
+        var result = [song]
+        var previous = artistKey(song)
+        var gap = frequent.contains(previous) ? 0 : 1
+        var target = Int.random(in: 1...3)
+        while !buckets.isEmpty {
+            let keys = Array(buckets.keys)
+            let major = keys.filter { frequent.contains($0) }
+            let minor = keys.filter { !frequent.contains($0) }
+            let preferred = gap >= target ? major : minor
+            let pool = preferred.isEmpty ? keys : preferred
+            let different = pool.filter { $0 != previous }
+            let alternatives = keys.filter { $0 != previous }
+            let eligible = !different.isEmpty ? different : (!alternatives.isEmpty ? alternatives : pool)
+            guard let key = eligible.randomElement(), let next = buckets[key]?.popLast() else { break }
+            result.append(next)
+            if buckets[key]?.isEmpty == true { buckets.removeValue(forKey: key) }
+            if frequent.contains(key) {
+                gap = 0
+                target = Int.random(in: 1...3)
+            } else {
+                gap += 1
             }
-            return penalty
+            previous = key
         }
-        var best = tagged.shuffled()
-        var bestScore = score(best)
-        for _ in 0..<15 {
-            let candidate = tagged.shuffled()
-            let candidateScore = score(candidate)
-            if candidateScore < bestScore {
-                best = candidate
-                bestScore = candidateScore
-            }
-        }
-        return [song] + best.map { $0.song }
+        return result
     }
 
     static func reordered(_ songs: [Song], following source: [Song]) -> [Song] {

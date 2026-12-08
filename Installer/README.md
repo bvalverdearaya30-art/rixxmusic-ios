@@ -1,0 +1,2 @@
+# Rixx Installer — prototipo OTA
+Instalador independiente para probar desde LiveContainer. Usa itms-services con un manifiesto HTTPS y un IPA firmado para el dispositivo. No implementa el servicio privado de instalación de iPadn, ni firma archivos, ni instala IPA locales directamente. La selección local solo identifica el archivo. El resultado depende de iOS y LiveContainer. No se ha probado en dispositivo.

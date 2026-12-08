@@ -1,0 +1,22 @@
+name: Rixx Installer prototype
+on:
+  workflow_dispatch:
+  push:
+    branches: [rixx-installer-prototype]
+    paths: ['Installer/**', '.github/workflows/rixx-installer.yml']
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build unsigned IPA
+        run: |
+          mkdir -p Payload/RixxInstaller.app
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          xcrun --sdk iphoneos swiftc -parse-as-library -target arm64-apple-ios17.0 -sdk "$SDK" Installer/RixxInstaller.swift -o Payload/RixxInstaller.app/RixxInstaller
+          python3 -c 'import plistlib; plistlib.dump(dict(CFBundleIdentifier="com.rixx.installer",CFBundleExecutable="RixxInstaller",CFBundleName="Rixx Installer",CFBundleDisplayName="Rixx Installer",CFBundlePackageType="APPL",CFBundleVersion="1",CFBundleShortVersionString="0.1",MinimumOSVersion="17.0",LSRequiresIPhoneOS=True,UILaunchScreen={}),open("Payload/RixxInstaller.app/Info.plist","wb"))'
+          zip -qr RixxInstaller-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RixxInstaller-unsigned
+          path: RixxInstaller-unsigned.ipa

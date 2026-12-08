@@ -772,7 +772,8 @@ private struct PlaybackVolumeView: View {
                     // Keep the native volume control in the actual player window
                     // at a normal size and opacity, even in a hosted multitasking scene.
                     // Its track and thumb are transparent; the SwiftUI design stays on top.
-                    .frame(width: width, height: 28)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 28)
                     .allowsHitTesting(false)
             }
             .accessibilityLabel(Text(L("device_volume")))

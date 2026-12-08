@@ -769,9 +769,11 @@ private struct PlaybackVolumeView: View {
             .frame(height: 28)
             .background {
                 HiddenSystemVolumeSlider(controller: volumeController, level: $level, active: $active)
-                    .frame(width: 1, height: 1)
+                    // Keep the native volume control in the actual player window
+                    // at a normal size and opacity, even in a hosted multitasking scene.
+                    // Its track and thumb are transparent; the SwiftUI design stays on top.
+                    .frame(width: width, height: 28)
                     .allowsHitTesting(false)
-                    .opacity(0.01)
             }
             .accessibilityLabel(Text(L("device_volume")))
             Image(systemName: "speaker.wave.3.fill")
@@ -914,11 +916,14 @@ private struct HiddenSystemVolumeSlider: UIViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(controller: controller, level: $level, active: $active) }
 
     func makeUIView(context: Context) -> MPVolumeView {
-        let view = MPVolumeView(frame: .zero)
+        let view = MPVolumeView(frame: CGRect(x: 0, y: 0, width: 160, height: 28))
         view.showsVolumeSlider = true
         view.showsRouteButton = false
-        view.alpha = 0.02
+        view.alpha = 1
+        view.backgroundColor = .clear
+        view.isOpaque = false
         view.isUserInteractionEnabled = false
+        view.accessibilityElementsHidden = true
         let clearTrack = UIGraphicsImageRenderer(size: CGSize(width: 1, height: 1)).image { _ in }
             .resizableImage(withCapInsets: .zero, resizingMode: .stretch)
         let clearThumb = UIGraphicsImageRenderer(size: CGSize(width: 1, height: 1)).image { _ in }

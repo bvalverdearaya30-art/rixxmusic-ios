@@ -30,7 +30,7 @@ fi
 cp -R "$APP" "$PAYLOAD/RixxMusic.app"
 bash Scripts/sing.sh
 cp -R build/sing/Sing.mlmodelc "$PAYLOAD/RixxMusic.app/"
-test "$(plutil -extract CFBundleVersion raw "$PAYLOAD/RixxMusic.app/Info.plist")" = 188
+test "$(plutil -extract CFBundleVersion raw "$PAYLOAD/RixxMusic.app/Info.plist")" = 189
 rm -rf "$PAYLOAD/RixxMusic.app/_CodeSignature"
 rm -f "$PAYLOAD/RixxMusic.app/CodeResources" 2>/dev/null || true
 

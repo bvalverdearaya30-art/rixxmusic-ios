@@ -8,5 +8,5 @@ echo 'f87aea86519c17674587d1356c3c636bbbcb72f85421411330967bb6f58468d8  model.zi
 unzip -oq model.zip
 xcrun coremlcompiler compile "creative_apps/DemucsDemo/DemucsDemo/$name.mlpackage" .
 ditto "$name.mlmodelc" Sing.mlmodelc
-xcrun swiftc -O ../../RixxMusic/SingModel.swift ../../Scripts/SingCheck.swift -o check-sing
+xcrun swiftc -O -target "$(uname -m)-apple-macosx15.0" ../../RixxMusic/Sing*.swift ../../RixxMusic/Equalizer.swift ../../Scripts/SingCheck.swift -o check-sing
 ./check-sing

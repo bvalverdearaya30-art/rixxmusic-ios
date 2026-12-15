@@ -122,6 +122,7 @@ private final class EQTapState {
     }
 }
 
+#if os(iOS)
 struct EqualizerView: View {
     @EnvironmentObject var store: LibraryStore
     @ObservedObject private var eq = Equalizer.shared
@@ -195,3 +196,4 @@ private struct EQBand: View {
         }
     }
 }
+#endif

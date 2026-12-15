@@ -636,6 +636,7 @@ final class AudioEngine: NSObject, ObservableObject {
             guard self.pendingSeekID == nil else { return }
             let actual = player.currentTime().seconds
             let elapsed = actual.isFinite ? max(0, actual) : self.progress
+            self.sing.poll(playing: player.timeControlStatus == .playing)
             if abs(self.progress - elapsed) >= 0.20 { self.progress = elapsed }
             let total = player.currentItem?.duration.seconds ?? self.duration
             if total.isFinite && total > 0 { self.duration = total }

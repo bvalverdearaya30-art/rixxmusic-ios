@@ -22,7 +22,7 @@ targets:
         CFBundleName: RixxMusic
         CFBundleIdentifier: com.rixxmusic.app
         CFBundleShortVersionString: "1.0.10"
-        CFBundleVersion: "188"
+        CFBundleVersion: "189"
         LSRequiresIPhoneOS: true
         UILaunchScreen: {}
         UIRequiredDeviceCapabilities:

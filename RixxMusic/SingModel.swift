@@ -23,7 +23,12 @@ final class SingModel {
 
     init(url: URL) throws {
         let config = MLModelConfiguration()
+        #if targetEnvironment(simulator)
+        // The simulator does not provide a device Neural Engine or reliable Metal backend.
+        config.computeUnits = .cpuOnly
+        #else
         config.computeUnits = .all
+        #endif
         model = try MLModel(contentsOf: url, configuration: config)
         guard let setup = vDSP_create_fftsetup(12, FFTRadix(kFFTRadix2)) else { throw SingError.model }
         fft = setup

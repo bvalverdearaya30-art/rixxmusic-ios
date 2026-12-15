@@ -582,11 +582,11 @@ extension RixxMusicTests {
             engine.pause()
             let sing = engine.sing
             sing.set(0,1)
-            let deadline = Date().addingTimeInterval(180)
+            let deadline = Date().addingTimeInterval(420)
             while sing.progress != nil && Date() < deadline {
                 try await Task.sleep(nanoseconds:100_000_000)
             }
-            XCTAssertNil(sing.progress)
+            guard sing.progress == nil else { return XCTFail("Core ML timed out") }
             XCTAssertNil(sing.error)
             engine.seek(to:0.25)
             engine.play()

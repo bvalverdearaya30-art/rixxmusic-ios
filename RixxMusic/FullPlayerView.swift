@@ -7,6 +7,7 @@ import AVKit
 struct FullPlayerView: View {
     @EnvironmentObject var player: AudioEngine
     @EnvironmentObject var store: LibraryStore
+    @State private var showSing = false
     @State private var showQueue = false
     var miniPlayerBounds: CGRect = .zero
     @State private var dismissOffset: CGFloat = 0
@@ -127,7 +128,7 @@ struct FullPlayerView: View {
                                 .frame(width: layout.x(600), height: 28)
                                 .position(x: layout.x(355), y: layout.y(1345))
 
-                            // Four equally spaced centers, symmetric about the screen center.
+                            // Five equally spaced centers, symmetric about the screen center.
                             Button { cycleRepeat() } label: {
                                 Image(systemName: player.repeatMode == .one ? "repeat.1" : "repeat")
                                     .font(.system(size: 20, weight: .regular))
@@ -147,11 +148,13 @@ struct FullPlayerView: View {
                             .buttonStyle(FullPlayerIconButtonStyle(restingColor: FullPlayerFooterStyle.iconTint,
                                 selected: player.shuffle))
                             .accessibilityLabel(Text("Aleatorio"))
-                            .position(x: layout.x(275), y: layout.y(1420))
+                            .position(x: layout.x(235), y: layout.y(1420))
+                            SingButton(sing: player.sing, tint: store.settings.accentColor.color) { showSing = true }
+                                .position(x: layout.x(355), y: layout.y(1420))
                             AirPlayRoutePickerView()
                                 .frame(width: 44, height: 44)
                                 .accessibilityLabel(Text("AirPlay"))
-                                .position(x: layout.x(435), y: layout.y(1420))
+                                .position(x: layout.x(475), y: layout.y(1420))
                             Button { showQueue = true } label: {
                                 Image(systemName: "list.bullet")
                                     .font(.system(size: 21, weight: .regular))
@@ -206,6 +209,9 @@ struct FullPlayerView: View {
         .allowsHitTesting(collapse == nil)
         .statusBarHidden(false)
         .sheet(isPresented: $showQueue) { QueueView() }
+        .sheet(isPresented: $showSing) {
+            SingPanel(sing: player.sing).tint(store.settings.accentColor.color)
+        }
         .sheet(isPresented: $showEqualizer) { NavigationView { EqualizerView().toolbar { ToolbarItem(placement: .confirmationAction) { Button(L("done")) { showEqualizer = false } } } }.navigationViewStyle(.stack) }
         .sheet(item: $playlistRequest) { request in PlaylistPickerView(songIDs: request.songIDs) }
         .sheet(item: $editingSong) { song in MetadataEditorView(song: song) }
@@ -1171,5 +1177,27 @@ private struct PlayerTrackSlider: View {
             }
             onEditingChanged(false)
         }
+    }
+}
+
+private struct SingButton: View {
+    @ObservedObject var sing: Sing
+    let tint: Color
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: sing.active ? "mic.fill" : "mic")
+                .font(.system(size:20,weight:.regular))
+                .frame(width:44,height:44)
+                .contentShape(Rectangle())
+                .overlay {
+                    if let progress = sing.progress {
+                        Circle().trim(from:0,to:CGFloat(progress)).stroke(tint,lineWidth:2)
+                            .frame(width:34,height:34).rotationEffect(.degrees(-90))
+                    }
+                }
+        }
+        .buttonStyle(FullPlayerIconButtonStyle(restingColor: sing.active ? tint : FullPlayerFooterStyle.iconTint))
+        .accessibilityLabel(Text("RixxMusic Sing"))
     }
 }

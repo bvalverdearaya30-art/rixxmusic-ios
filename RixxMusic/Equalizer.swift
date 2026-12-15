@@ -43,8 +43,8 @@ final class Equalizer: ObservableObject {
     fileprivate func snapshot(or old: EQConfiguration) -> EQConfiguration {
         guard lock.try() else { return old }; defer { lock.unlock() }; return renderConfig
     }
-    func makeTap() -> MTAudioProcessingTap? {
-        let context = EQTapState(equalizer: self)
+    func makeTap(sing: Sing = Sing()) -> MTAudioProcessingTap? {
+        let context = EQTapState(equalizer: self, sing: sing)
         var callbacks = MTAudioProcessingTapCallbacks(version: kMTAudioProcessingTapCallbacksVersion_0, clientInfo: Unmanaged.passUnretained(context).toOpaque(), init: { _, info, storage in
             if let info = info { _ = Unmanaged<EQTapState>.fromOpaque(info).retain(); storage.pointee = info }
         }, finalize: { tap in
@@ -52,9 +52,13 @@ final class Equalizer: ObservableObject {
         }, prepare: { tap, _, format in
             Unmanaged<EQTapState>.fromOpaque(MTAudioProcessingTapGetStorage(tap)).takeUnretainedValue().prepare(format.pointee)
         }, unprepare: nil, process: { tap, frames, _, buffers, actual, flags in
-            let status = MTAudioProcessingTapGetSourceAudio(tap, frames, buffers, flags, nil, actual)
+            var range = CMTimeRange.invalid
+            let status = MTAudioProcessingTapGetSourceAudio(tap, frames, buffers, flags, &range, actual)
             guard status == noErr else { actual.pointee = 0; return }
             let state = Unmanaged<EQTapState>.fromOpaque(MTAudioProcessingTapGetStorage(tap)).takeUnretainedValue()
+            if state.supported {
+                state.sing.render(buffers, frames: Int(actual.pointee), rate: state.rate, channels: state.channels, seconds: range.start.seconds)
+            }
             state.process(buffers, frames: Int(actual.pointee), reset: flags.pointee & kMTAudioProcessingTapFlag_StartOfStream != 0)
         })
         var tap: MTAudioProcessingTap?
@@ -84,7 +88,8 @@ private final class EQTapState {
     var config = EQConfiguration()
     var multiplier = 1.0
     var needsUpdate = true
-    init(equalizer: Equalizer) { self.equalizer = equalizer }
+    let sing: Sing
+    init(equalizer: Equalizer, sing: Sing) { self.equalizer = equalizer; self.sing = sing }
     func prepare(_ format: AudioStreamBasicDescription) {
         rate = format.mSampleRate; channels = Int(format.mChannelsPerFrame)
         supported = format.mFormatID == kAudioFormatLinearPCM && format.mFormatFlags & kAudioFormatFlagIsFloat != 0 && format.mBitsPerChannel == 32 && channels > 0 && channels <= 32 && rate > 0

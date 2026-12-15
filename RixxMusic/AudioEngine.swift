@@ -18,6 +18,7 @@ private final class OriginalAudioAccess: NSObject {
     }
     deinit { url.stopAccessingSecurityScopedResource() }
 }
+private var singKey: UInt8 = 0
 private var originalAudioAccessKey: UInt8 = 0
 
 final class PlaybackClock: ObservableObject {
@@ -28,6 +29,11 @@ final class PlaybackClock: ObservableObject {
 final class AudioEngine: NSObject, ObservableObject {
     static let shared = AudioEngine()
 
+    @Published private(set) var sing = Sing()
+    private func selectSing(_ item: AVPlayerItem?) {
+        sing.cancel()
+        sing = item.flatMap { objc_getAssociatedObject($0, &singKey) as? Sing } ?? Sing()
+    }
     @Published var currentSong: Song?
     @Published var isPlaying = false
     let clock = PlaybackClock()
@@ -111,6 +117,7 @@ final class AudioEngine: NSObject, ObservableObject {
         deferredFavoriteRemovalID = isFavoritesQueue && snapshot.deferredFavoriteRemovalID == song.id && !observedFavoriteIDs.contains(song.id) ? song.id : nil
         shuffle = snapshot.shuffle
         currentPlayer.replaceCurrentItem(with: item)
+        selectSing(item)
         currentSong = song
         duration = song.duration
         progress = max(0, min(snapshot.position, song.duration > 0 ? song.duration : snapshot.position))
@@ -224,6 +231,7 @@ final class AudioEngine: NSObject, ObservableObject {
         deckA.pause()
         deckB.pause()
         isPlaying = false
+        selectSing(nil)
         currentSong = nil
         try? FileManager.default.removeItem(at: snapshotURL)
         orderedQueue = []
@@ -562,6 +570,7 @@ final class AudioEngine: NSObject, ObservableObject {
         }
         active = active == 0 ? 1 : 0
         completeDeferredFavoriteRemoval(advancingTo: song)
+        selectSing(item)
         currentSong = song
         lastNowPlayingSecond = -1
         nowPlayingArtworkID = nil
@@ -588,7 +597,11 @@ final class AudioEngine: NSObject, ObservableObject {
         guard let track = asset.tracks(withMediaType: .audio).first else { return item }
         let mix = AVMutableAudioMix()
         let params = AVMutableAudioMixInputParameters(track: track)
-        params.audioTapProcessor = Equalizer.shared.makeTap()
+        let session = Sing(item)
+        params.audioTapProcessor = Equalizer.shared.makeTap(sing: session)
+        if params.audioTapProcessor != nil {
+            objc_setAssociatedObject(item, &singKey, session, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        }
         if fadeIn > 0 {
             params.setVolumeRamp(fromStartVolume: 0, toEndVolume: 1,
                                 timeRange: CMTimeRange(start: .zero, duration: cm(fadeIn)))

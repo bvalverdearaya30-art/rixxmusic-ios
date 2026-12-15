@@ -17,12 +17,22 @@ final class Sing: ObservableObject {
     private var lastRender = 0
     private var misses = 0
     private var callbacks = 0
+    #if targetEnvironment(simulator)
+    private var differences = 0
+    var changedSamples: Int {
+        lock.lock(); defer { lock.unlock() }
+        return differences
+    }
+    #endif
 
     init(_ item: AVPlayerItem? = nil) { self.item = item }
 
     func set(_ v: Float, _ b: Float) {
         voice = v; backing = b
         lock.lock()
+        #if targetEnvironment(simulator)
+        differences = 0
+        #endif
         gains = (v,b)
         applied = false
         lastRender = callbacks
@@ -95,6 +105,9 @@ final class Sing: ObservableObject {
         let stride = SingCache.stride
         var first = 0
         var didMix = false
+        #if targetEnvironment(simulator)
+        var changes = 0
+        #endif
         while first < frames {
             let pos = seconds*44100 + Double(first)*44100/rate
             let index = Int(pos)/stride
@@ -136,7 +149,11 @@ final class Sing: ObservableObject {
                             for c in 0..<count {
                                 let vocal = channels == 1 ? (stem(0)+stem(1))*0.5 : stem(offset+c)
                                 let p = count*i+c
-                                dst[p] = b*dst[p]+(v-b)*vocal
+                                let mixed = b*dst[p]+(v-b)*vocal
+                                #if targetEnvironment(simulator)
+                                if abs(mixed-dst[p]) > 0.005 { changes += 1 }
+                                #endif
+                                dst[p] = mixed
                             }
                         }
                         offset += count
@@ -146,6 +163,9 @@ final class Sing: ObservableObject {
             }
         }
         if lock.try() {
+            #if targetEnvironment(simulator)
+            differences += changes
+            #endif
             callbacks &+= 1
             applied = didMix && (gains.0 != 1 || gains.1 != 1)
             lock.unlock()

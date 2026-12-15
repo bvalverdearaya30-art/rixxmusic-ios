@@ -562,3 +562,56 @@ final class RixxMusicTests: XCTestCase {
         XCTAssertTrue(store.library.songs.contains { $0.id == songAID })
     }
 }
+
+#if targetEnvironment(simulator)
+extension RixxMusicTests {
+    @MainActor
+    func testSingDuringAVPlayerPlayback() async throws {
+        let engine = AudioEngine.shared
+        for ext in ["mp3","flac"] {
+            let source = try XCTUnwrap(Bundle(for:RixxMusicTests.self).url(forResource:"sing",withExtension:ext))
+            let id = UUID().uuidString
+            let song = makeSong(fileName:id+"."+ext,id:id)
+            let url = song.fileURL(LibraryStore.shared.musicDirectory)
+            try FileManager.default.copyItem(at:source,to:url)
+            defer {
+                engine.stop()
+                try? FileManager.default.removeItem(at:url)
+            }
+            engine.play(song:song, context:[song])
+            engine.pause()
+            let sing = engine.sing
+            sing.set(0,1)
+            let deadline = Date().addingTimeInterval(180)
+            while sing.progress != nil && Date() < deadline {
+                try await Task.sleep(nanoseconds:100_000_000)
+            }
+            XCTAssertNil(sing.progress)
+            XCTAssertNil(sing.error)
+            engine.seek(to:0.25)
+            engine.play()
+            for (v,b) in [(Float(0),Float(1)),(1,0)] {
+                let before = engine.progress
+                sing.set(v,b)
+                let until = Date().addingTimeInterval(10)
+                while Date() < until && (!sing.active || sing.changedSamples < 1000 || engine.progress <= before) {
+                    try await Task.sleep(nanoseconds:50_000_000)
+                }
+                print("AVPlayer Sing",ext,v,b,"changed samples",sing.changedSamples,"position",before,engine.progress)
+                XCTAssertTrue(engine.sing === sing)
+                XCTAssertTrue(sing.active)
+                XCTAssertGreaterThan(sing.changedSamples,999)
+                XCTAssertGreaterThan(engine.progress,before)
+                XCTAssertNil(sing.error)
+            }
+            engine.pause()
+            engine.seek(to:1.5)
+            sing.set(1,1)
+            engine.play()
+            try await Task.sleep(nanoseconds:700_000_000)
+            XCTAssertFalse(sing.active)
+            XCTAssertGreaterThan(engine.progress,1.5)
+        }
+    }
+}
+#endif

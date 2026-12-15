@@ -15,6 +15,13 @@ targets:
       - path: RixxMusic/Assets.xcassets
       - path: RixxMusic/en.lproj
       - path: RixxMusic/es.lproj
+    postBuildScripts:
+      - name: Install Sing model for simulator integration tests
+        basedOnDependencyAnalysis: false
+        script: |
+          if [ "$PLATFORM_NAME" = iphonesimulator ] && [ -d "$SRCROOT/build/sing/Sing.mlmodelc" ]; then
+            ditto "$SRCROOT/build/sing/Sing.mlmodelc" "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/Sing.mlmodelc"
+          fi
     info:
       path: RixxMusic/Info.plist
       properties:
@@ -22,7 +29,7 @@ targets:
         CFBundleName: RixxMusic
         CFBundleIdentifier: com.rixxmusic.app
         CFBundleShortVersionString: "1.0.10"
-        CFBundleVersion: "189"
+        CFBundleVersion: "190"
         LSRequiresIPhoneOS: true
         UILaunchScreen: {}
         UIRequiredDeviceCapabilities:
@@ -59,6 +66,8 @@ targets:
     platform: iOS
     sources:
       - path: Tests
+      - path: Scripts/Fixtures
+        buildPhase: resources
     dependencies:
       - target: RixxMusic
     settings:
